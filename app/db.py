@@ -99,6 +99,8 @@ CREATE TABLE IF NOT EXISTS buys (
     address       TEXT NOT NULL DEFAULT '',
     address_draft TEXT NOT NULL DEFAULT '',
     reason        TEXT NOT NULL DEFAULT '',
+    payment_parts INTEGER NOT NULL DEFAULT 1,
+    payment_part  INTEGER NOT NULL DEFAULT 1,
     deadline      INTEGER,
     reminders     INTEGER NOT NULL DEFAULT 0,
     created_at    INTEGER NOT NULL,
@@ -192,6 +194,11 @@ class Database(_Common):
         self.conn.execute("PRAGMA synchronous=FULL")
         self.conn.execute("PRAGMA busy_timeout=5000")
         self.conn.executescript(SCHEMA)
+        columns = {r[1] for r in self.conn.execute('PRAGMA table_info(buys)')}
+        if 'payment_parts' not in columns:
+            self.conn.execute('ALTER TABLE buys ADD COLUMN payment_parts INTEGER NOT NULL DEFAULT 1')
+        if 'payment_part' not in columns:
+            self.conn.execute('ALTER TABLE buys ADD COLUMN payment_part INTEGER NOT NULL DEFAULT 1')
 
     @contextmanager
     def tx(self):
@@ -315,6 +322,8 @@ class PgDatabase(_Common):
                              if not line.strip().startswith("--")).strip()
             if body:
                 self.conn.execute(body)
+        self.conn.execute('ALTER TABLE buys ADD COLUMN IF NOT EXISTS payment_parts BIGINT NOT NULL DEFAULT 1')
+        self.conn.execute('ALTER TABLE buys ADD COLUMN IF NOT EXISTS payment_part BIGINT NOT NULL DEFAULT 1')
 
     # ---------- соединение ----------
 
