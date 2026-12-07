@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from ..money import fmt_gram, fmt_rub, gram_for_rub, parse_rub
 from ..ton import normalize_address
-from ..ui import btn, esc, kb_cancel_only, kb_requisites, kb_review, keyboard
+from ..ui import btn, esc, first_line, kb_cancel_only, kb_requisites, kb_review, keyboard
 from .base import Base, UserError
 
 ACTIVE = ("waiting", "offered", "await_requisites", "await_payment",
@@ -247,7 +247,7 @@ class BuyMixin(Base):
             self.notify_user(
                 row["user_id"],
                 f"💳 <b>Переведите ровно {fmt_rub(amount)} ₽</b>\n\n"
-                f"<code>{esc(text)}</code>\n\n"
+                f"<code>{esc(first_line(text))}</code>\n\n"
                 f"На оплату {self.config.pay_ttl // 60} мин. После перевода нажмите "
                 "«Я оплатил» в приложении и пришлите сюда PDF-чек.",
                 "Открыть и подтвердить оплату", "buy",
