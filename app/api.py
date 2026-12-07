@@ -21,6 +21,7 @@ def _buy_view(s: Service, row) -> dict:
         "id": row["id"], "status": row["status"], "want": row["want"],
         "deadline": row["deadline"], "address": row["address"],
         "has_receipt": bool(row["receipt_file"]), "reason": row["reason"],
+        "payment_parts": row['payment_parts'], "payment_part": row['payment_part'],
         "created_at": row["created_at"], "changed_at": row["changed_at"],
     }
     if row["order_id"]:
@@ -145,7 +146,8 @@ def make_routes(s: Service, token: str, wake) -> list[Route]:
                       rate=body.get("rate"), key=body.get("key"))
 
     def buy(uid, body):
-        s.create_buy(uid, amount=body.get("amount"), rate=body.get("rate"))
+        s.create_buy(uid, amount=body.get("amount"), rate=body.get("rate"),
+                     payment_parts=body.get('payment_parts', 1))
 
     def adjust(uid, body):
         s.adjust_balance(uid, num(body, "user"), body.get("amount"), body.get("note", ""))
