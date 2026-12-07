@@ -12,6 +12,7 @@ from starlette.routing import Route
 from .auth import AuthError, validate_init_data
 from .services import Service, UserError
 from .services.wallet import DUST
+from .ui import esc
 
 log = logging.getLogger("api")
 MAX_BODY = 16 * 1024
@@ -164,7 +165,7 @@ def make_routes(s: Service, token: str, wake, telegram=None) -> list[Route]:
             thread_id = int(created["message_thread_id"])
             buys = s.db.all("SELECT id, want, status FROM buys WHERE user_id = ? AND status NOT IN ('done','cancelled','rejected') ORDER BY id", uid)
             deals = ", ".join(f"№{r['id']} — {r['want']/100:.2f} ₽ ({r['status']})" for r in buys) or "нет"
-            intro = (f"Клиент: {title}\nTelegram ID: <code>{uid}</code>\n"
+            intro = (f"Клиент: {esc(title)}\nTelegram ID: <code>{uid}</code>\n"
                      f"Баланс: <b>{(user['balance'] if user else 0)/1_000_000_000:.4f} GRAM</b>\\n"
                      f"Открытые сделки: {deals}")
             await telegram.call("sendMessage", {"chat_id": chat_id, "message_thread_id": thread_id,
