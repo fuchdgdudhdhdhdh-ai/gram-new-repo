@@ -153,6 +153,10 @@ def make_routes(s: Service, token: str, wake) -> list[Route]:
     def admin_state(uid, body):
         return build_admin(s)
 
+    def clear_database(uid, body):
+        s.db.clear_except_balances_and_active_orders()
+        return build_admin(s)
+
     return [
         route("/api/state", state),
         route("/api/sell", sell),
@@ -163,6 +167,7 @@ def make_routes(s: Service, token: str, wake) -> list[Route]:
         route("/api/buy/paid", lambda u, b: s.mark_paid(u, num(b, "id"))),
         route("/api/buy/address", lambda u, b: s.set_address(u, num(b, "id"), b.get("address"))),
         route("/api/admin/state", admin_state, True),
+        route("/api/admin/clear", clear_database, True),
         route("/api/admin/rate", lambda u, b: s.set_buy_rate(u, b.get("rate")), True),
         route("/api/admin/sellrate", lambda u, b: s.set_sell_rate(u, b.get("rate")), True),
         route("/api/admin/order", lambda u, b: s.add_order(u, b.get("amount"), b.get("rate")), True),
