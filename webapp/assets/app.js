@@ -551,24 +551,57 @@ document.addEventListener("click", (e) => {
 
 /* ---------- поддержка ---------- */
 let supportBusy = false;
+let supportTopic = "Покупка";
 async function loadSupport() {
   try {
     const data = await api("/api/support/state");
-    $("#support-note").textContent = data.enabled ? "Ответы поддержки также придут в чат с ботом." : "Чат поддержки пока не настроен администратором.";
-    $("#support-send").disabled = !data.enabled;
-    $("#support-messages").innerHTML = data.messages.map(m =>
-      `<li class="col"><div class="row-title">${m.sender === "admin" ? "Поддержка" : "Вы"}</div><div class="row-sub">${esc(m.text)}</div></li>`).join("") || '<li class="row-sub">Сообщений пока нет</li>';
+    $("#support-note").textContent = data.enabled
+      ? "Ответы поддержки также придут в чат с ботом."
+      : "Чат поддержки пока не настроен администратором.";
+    $("#support-send").disabled = !data.enabled || supportBusy;
+    $("#support-telegram").hidden = !S.cfg.support;
+    const list = $("#support-messages");
+    list.innerHTML = data.messages.length ? data.messages.map(m => {
+      const mine = m.sender !== "admin";
+      return `<li class="support-message ${mine ? "mine" : "theirs"}">
+        <div class="support-message-head">${mine ? "Вы" : "Поддержка"}<span>${fmtDate(m.created_at)}</span></div>
+        <div class="support-message-text">${esc(m.text)}</div>
+      </li>`;
+    }).join("") : '<li class="empty">Обращений пока нет</li>';
   } catch (e) { /* обновится при следующем открытии */ }
 }
+$("#support-topics").addEventListener("click", (e) => {
+  const button = e.target.closest("[data-support-topic]");
+  if (!button) return;
+  supportTopic = button.dataset.supportTopic;
+  $$("#support-topics .topic").forEach((el) => {
+    const active = el === button;
+    el.classList.toggle("on", active);
+    el.setAttribute("aria-pressed", String(active));
+  });
+});
+$("#support-text").addEventListener("input", () => {
+  $("#support-length").textContent = `${$("#support-text").value.length} / 1000 символов`;
+});
 $("#support-send").addEventListener("click", async () => {
   const field = $("#support-text"), value = field.value.trim();
+  const order = $("#support-order").value.trim();
   if (!value || supportBusy) return;
+  if (order && !/^\d{1,12}$/.test(order)) return toast("Проверьте номер заявки", true);
   supportBusy = true; $("#support-send").disabled = true;
   try {
-    await api("/api/support/send", {text:value});
-    field.value = ""; await loadSupport();
+    await api("/api/support/send", { text: value, category: supportTopic, order_id: order });
+    field.value = ""; $("#support-order").value = "";
+    $("#support-length").textContent = "До 1000 символов";
+    toast("Сообщение отправлено");
+    await loadSupport();
   } catch (e) { toast(e.message, true); }
   finally { supportBusy = false; $("#support-send").disabled = false; }
+});
+$("#support-telegram").addEventListener("click", () => {
+  if (!S.cfg.support) return;
+  const url = "https://t.me/" + encodeURIComponent(S.cfg.support);
+  if (tg && tg.openTelegramLink) tg.openTelegramLink(url); else window.open(url, "_blank");
 });
 /* ---------- админ ---------- */
 let A = null;
