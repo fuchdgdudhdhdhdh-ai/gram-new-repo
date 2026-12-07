@@ -534,7 +534,12 @@ document.addEventListener("click", (e) => {
   const c = e.target.closest("[data-copy]");
   if (!c || !S) return;
   const map = { address: S.cfg.address, comment: String(S.me.id), link: S.ref.link, req: S.buy && S.buy.requisites };
-  if (map[c.dataset.copy]) copyText(map[c.dataset.copy]);
+  if (map[c.dataset.copy]) {
+    const value = c.dataset.copy === "req"
+      ? String(map.req).split(/\r?\n/).map(line => line.trim()).find(Boolean) || ""
+      : map[c.dataset.copy];
+    copyText(value);
+  }
 });
 
 /* ---------- админ ---------- */
