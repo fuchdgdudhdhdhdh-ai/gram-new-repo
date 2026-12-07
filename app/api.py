@@ -150,9 +150,19 @@ def make_routes(s: Service, token: str, wake, telegram=None) -> list[Route]:
                 "enabled": bool(s.config.support_forum_chat_id)}
 
     async def support_send(uid, body):
-        text = str(body.get("text") or "").strip()
-        if not text or len(text) > 3000:
-            raise UserError("Сообщение должно содержать от 1 до 3000 символов")
+        message = str(body.get("text") or "").strip()
+        if not message or len(message) > 1000:
+            raise UserError("Сообщение должно содержать от 1 до 1000 символов")
+        category = str(body.get("category") or "Другое").strip()
+        if category not in ("Покупка", "Продажа", "Рефералы", "Другое"):
+            category = "Другое"
+        order_id = str(body.get("order_id") or "").strip()
+        if order_id and (not order_id.isascii() or not order_id.isdigit() or len(order_id) > 12):
+            raise UserError("Проверьте номер заявки")
+        text = f"Тема: {category}"
+        if order_id:
+            text += f"\\nЗаявка №{order_id}"
+        text += f"\\n\\n{message}"
         chat_id = s.config.support_forum_chat_id
         if not chat_id or telegram is None:
             raise UserError("Чат поддержки пока не настроен")
@@ -165,8 +175,8 @@ def make_routes(s: Service, token: str, wake, telegram=None) -> list[Route]:
             thread_id = int(created["message_thread_id"])
             buys = s.db.all("SELECT id, want, status FROM buys WHERE user_id = ? AND status NOT IN ('done','cancelled','rejected') ORDER BY id", uid)
             deals = ", ".join(f"№{r['id']} — {r['want']/100:.2f} ₽ ({r['status']})" for r in buys) or "нет"
-            intro = (f"Клиент: {esc(title)}\nTelegram ID: <code>{uid}</code>\n"
-                     f"Баланс: <b>{(user['balance'] if user else 0)/1_000_000_000:.4f} GRAM</b>\n"
+            intro = (f"Клиент: {esc(title)}\\nTelegram ID: <code>{uid}</code>\\n"
+                     f"Баланс: <b>{(user['balance'] if user else 0)/1_000_000_000:.4f} GRAM</b>\\n"
                      f"Открытые сделки: {deals}")
             await telegram.call("sendMessage", {"chat_id": chat_id, "message_thread_id": thread_id,
                                                 "text": intro, "parse_mode": "HTML"})
