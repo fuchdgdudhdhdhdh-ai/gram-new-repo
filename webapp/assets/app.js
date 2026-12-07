@@ -338,8 +338,9 @@ function buyForm() {
       <span class="input-wrap"><input id="buy-amount" inputmode="decimal" autocomplete="off" placeholder="0"><span class="suffix">₽</span></span>
     </label>
     <p class="hint" id="buy-hint" aria-live="polite"></p>
-    <label class="field"><span class="field-label">Оплата</span>
-      <select id="buy-parts"><option value="1">Одним платежом</option><option value="2">В 2 платежа</option><option value="3">В 3 платежа</option></select>
+    <label class="field"><span class="field-label">Максимум платежей</span>
+      <select id="buy-parts"><option value="1">До 1 платежа</option><option value="2">До 2 платежей</option><option value="3">До 3 платежей</option><option value="4">До 4 платежей</option><option value="5">До 5 платежей</option></select>
+      <span class="hint">Продавец может принять оплату меньшим количеством платежей</span>
     </label>
     <button class="btn primary" data-act="buy-go" id="buy-go">Купить GRAM</button>
     <div class="notice plain">Подберём ордер и напишем в бот. Платить нужно только по реквизитам из ордера, а после оплаты обязательно прислать чек в формате PDF.</div>
