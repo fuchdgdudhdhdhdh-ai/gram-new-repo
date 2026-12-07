@@ -376,7 +376,7 @@ function buyActive(b) {
         <button class="btn ghost" data-act="cancel">Отменить заявку</button>`;
     case "await_receipt":
       return `<div class="status-hero"><div class="pulse"></div><h2>Пришлите чек</h2>
-        <p>Откройте чат с ботом и прикрепите PDF-чек из банка. В приложении банка выберите «Квитанция» или «Чек» и сохраните файлом. Скриншоты и фото не подойдут.</p></div>
+        <p>Платёж ${b.payment_part} из ${b.payment_parts}. Откройте чат с ботом и прикрепите PDF-чек из банка. В приложении банка выберите «Квитанция» или «Чек» и сохраните файлом. Скриншоты и фото не подойдут.</p></div>
         <button class="btn primary" data-act="chat">Открыть чат с ботом</button>${sup}`;
     case "await_address":
       return `<div class="status-hero left"><h2>Куда отправить GRAM?</h2>
