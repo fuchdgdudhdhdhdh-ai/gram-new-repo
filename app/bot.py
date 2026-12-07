@@ -207,6 +207,17 @@ class Bot:
 
     def _answer_input(self, admin_id: int, pending, text: str) -> None:
         kind, ref = pending["kind"], pending["ref_id"]
+        if kind == "req_parts":
+            if not text.isascii() or not text.isdigit() or not 1 <= int(text) <= 5:
+                raise UserError("Введите число от 1 до 5")
+            row = self.s._need(ref, "await_requisites")
+            parts = int(text)
+            if parts > int(row["payment_limit"] or 1):
+                raise UserError(f"Клиент согласен максимум на {row['payment_limit']} платежей")
+            self.s.db.run("UPDATE buys SET payment_parts = ?, payment_part = 1 WHERE id = ?", parts, ref)
+            self._set_input(admin_id, "req", ref)
+            self.reply(admin_id, f"Выбрано платежей: {parts}. Теперь пришлите реквизиты по заявке №{ref} одним сообщением.")
+            return
         if kind in ("req", "req_ok"):
             self._set_input(admin_id, "req_ok", ref, text)
             self.reply(
@@ -341,11 +352,13 @@ class Bot:
         ref = int(parts[1])
         if action == "req":
             self.s._need(ref, "await_requisites")
-            self._set_input(admin_id, "req", ref)
+            row = self.s._need(ref, "await_requisites")
+            self._set_input(admin_id, "req_parts", ref)
             self.reply(
                 admin_id,
-                f"Пришлите реквизиты по заявке №{ref} одним сообщением.\n"
-                "Например: номер карты или телефона, банк, имя получателя.",
+                f"Клиент согласен максимум на {row['payment_limit']} платежей.\n"
+                "Сколько платежей фактически будет? Отправьте число от 1 до "
+                f"{row['payment_limit']}. Затем бот запросит реквизиты.",
                 keyboard([btn("Не сейчас", "a:abort")]),
             )
         elif action == "reqsend":
