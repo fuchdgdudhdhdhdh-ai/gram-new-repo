@@ -460,7 +460,7 @@ $("#view-buy").addEventListener("click", (e) => {
       if (!f.ok) return updateBuyForm();
       openSheet({
         title: "Всё верно?",
-        rows: [["Сумма", fmtRub(f.kop) + " ₽"], ["Платежей", $("#buy-parts").value], ["Курс", fmtRub(S.buy_rate.rate) + " ₽"],
+        rows: [["Сумма", fmtRub(f.kop) + " ₽"], ["Максимум платежей", "до " + $("#buy-parts").value], ["Курс", fmtRub(S.buy_rate.rate) + " ₽"],
                ["Получите", "около " + fmtGram(f.gram) + " GRAM"]],
         note: "Дальше подберём ордер. Когда он появится, придёт сообщение в бот.",
         ok: "Да, оставить заявку", no: "Изменить",
