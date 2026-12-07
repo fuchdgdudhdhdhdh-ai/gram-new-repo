@@ -533,7 +533,9 @@ $("#ref-share").addEventListener("click", () => {
 document.addEventListener("click", (e) => {
   const c = e.target.closest("[data-copy]");
   if (!c || !S) return;
-  const map = { address: S.cfg.address, comment: String(S.me.id), link: S.ref.link, req: S.buy && S.buy.requisites };
+  const req = S.buy && S.buy.requisites || "";
+  const phone = req.split(/\r?\n/).map(line => line.trim()).find(Boolean) || "";
+  const map = { address: S.cfg.address, comment: String(S.me.id), link: S.ref.link, req: phone };
   if (map[c.dataset.copy]) {
     const value = c.dataset.copy === "req"
       ? String(map.req).split(/\r?\n/).map(line => line.trim()).find(Boolean) || ""
