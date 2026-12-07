@@ -575,7 +575,7 @@ async function loadAdmin() {
     const g = fmtGram(gramFor(BigInt(o.amount), o.rate));
     return `<li><div class="row-main"><div class="row-title">№${o.id}: ${fmtRub(o.amount)} ₽ по ${fmtRub(o.rate)} ₽</div>
       <div class="row-sub">${g} GRAM <span class="tag ${cls}">${label}</span></div></div>
-      ${o.status === "open" ? `<button class="btn secondary mini" data-adm="del-order" data-id="${o.id}">Удалить</button>` : ""}</li>`;
+      <button class="btn secondary mini" data-adm="del-order" data-id="${o.id}">Отменить</button></li>`;
   }).join("") : `<li><div class="row-sub">Ордеров пока нет</div></li>`);
 
   $("#adm-dep-block").hidden = A.unassigned.length === 0;
