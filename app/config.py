@@ -27,6 +27,7 @@ class Config:
     toncenter_url: str = "https://toncenter.com/api/v3"
     toncenter_api_key: str = ""
     support_username: str = ""
+    support_forum_chat_id: int = 0
     miniapp_short: str = ""
     backup_hours: int = 12
     self_ping: bool = True
@@ -117,6 +118,7 @@ def load_config(env: dict | None = None) -> Config:
         toncenter_url=(env.get("TONCENTER_URL") or "https://toncenter.com/api/v3").rstrip("/"),
         toncenter_api_key=env.get("TONCENTER_API_KEY", "").strip(),
         support_username=env.get("SUPPORT_USERNAME", "").strip().lstrip("@"),
+        support_forum_chat_id=int(env.get("SUPPORT_FORUM_CHAT_ID", "0") or 0),
         miniapp_short=env.get("MINIAPP_SHORT_NAME", "").strip().strip("/"),
         backup_hours=int(env.get("BACKUP_HOURS", "12") or 0) if env.get("BACKUP_HOURS", "12").strip().isdigit() else 12,
         self_ping=env.get("SELF_PING", "1").strip() != "0",
