@@ -23,7 +23,7 @@ def _buy_view(s: Service, row) -> dict:
         "id": row["id"], "status": row["status"], "want": row["want"],
         "deadline": row["deadline"], "address": row["address"],
         "has_receipt": bool(row["receipt_file"]), "reason": row["reason"],
-        "payment_parts": row['payment_parts'], "payment_part": row['payment_part'],
+        "payment_parts": row['payment_parts'], "payment_limit": row['payment_limit'], "payment_part": row['payment_part'],
         "created_at": row["created_at"], "changed_at": row["changed_at"],
     }
     if row["order_id"]:
