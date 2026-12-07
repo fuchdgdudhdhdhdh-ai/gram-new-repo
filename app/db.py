@@ -114,6 +114,7 @@ CREATE TABLE IF NOT EXISTS buys (
     address_draft TEXT NOT NULL DEFAULT '',
     reason        TEXT NOT NULL DEFAULT '',
     payment_parts INTEGER NOT NULL DEFAULT 1,
+    payment_limit INTEGER NOT NULL DEFAULT 1,
     payment_part  INTEGER NOT NULL DEFAULT 1,
     deadline      INTEGER,
     reminders     INTEGER NOT NULL DEFAULT 0,
@@ -213,6 +214,8 @@ class Database(_Common):
             self.conn.execute('ALTER TABLE buys ADD COLUMN payment_parts INTEGER NOT NULL DEFAULT 1')
         if 'payment_part' not in columns:
             self.conn.execute('ALTER TABLE buys ADD COLUMN payment_part INTEGER NOT NULL DEFAULT 1')
+        if 'payment_limit' not in columns:
+            self.conn.execute('ALTER TABLE buys ADD COLUMN payment_limit INTEGER NOT NULL DEFAULT 1')
 
     @contextmanager
     def tx(self):
@@ -338,6 +341,7 @@ class PgDatabase(_Common):
                 self.conn.execute(body)
         self.conn.execute('ALTER TABLE buys ADD COLUMN IF NOT EXISTS payment_parts BIGINT NOT NULL DEFAULT 1')
         self.conn.execute('ALTER TABLE buys ADD COLUMN IF NOT EXISTS payment_part BIGINT NOT NULL DEFAULT 1')
+        self.conn.execute('ALTER TABLE buys ADD COLUMN IF NOT EXISTS payment_limit BIGINT NOT NULL DEFAULT 1')
 
     # ---------- соединение ----------
 
