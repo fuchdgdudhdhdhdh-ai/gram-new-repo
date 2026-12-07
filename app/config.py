@@ -34,7 +34,7 @@ class Config:
 
     default_sell_rate: int = 80_00          # копеек за 1 GRAM
     min_sell: int = 1_000_000_000           # в нано-GRAM
-    min_buy: int = 100_00                   # в копейках
+    min_buy: int = 300_00                   # в копейках
     max_buy: int = 500_000_00
 
     offer_ttl: int = 15 * 60                # сколько ордер ждёт ответа
