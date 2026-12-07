@@ -331,3 +331,60 @@ input.bad { border-color: var(--bad); }
 }
 :focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
 input:focus-visible { outline: none; }
+
+
+/* ---------- поддержка: экран обращения ---------- */
+textarea {
+  display: block; width: 100%; min-height: 120px; padding: 14px 16px;
+  background: var(--surface); color: var(--ink);
+  border: 1.5px solid var(--line); border-radius: var(--radius-field);
+  outline: none; resize: vertical; font: inherit; font-size: 16px; line-height: 1.45;
+  transition: border-color .15s, box-shadow .15s;
+}
+textarea::placeholder { color: var(--muted); opacity: .6; }
+textarea:focus { border-color: var(--violet); box-shadow: 0 0 0 4px var(--ring); }
+textarea:focus-visible { outline: none; }
+.support-hero { margin-bottom: 4px; }
+.support-hero .panel-sum { font-size: 30px; }
+.topics { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.topic {
+  min-height: 38px; padding: 0 16px; border-radius: 999px;
+  background: var(--surface); color: var(--muted); border: 1.5px solid var(--line);
+  font-size: 14.5px; font-weight: 500;
+  transition: background-color .15s, color .15s, border-color .15s, transform .12s;
+}
+.topic:active { transform: scale(.96); }
+.topic.on { background: var(--lilac); color: var(--lilac-ink); border-color: var(--violet); font-weight: 600; }
+.faq { margin-top: 12px; display: grid; gap: 8px; }
+.faq details {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+  padding: 0 16px; transition: border-color .15s;
+}
+.faq details[open] { border-color: var(--violet); }
+.faq summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center;
+  justify-content: space-between; gap: 12px; padding: 15px 0; font-weight: 550;
+}
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after {
+  content: ""; flex: none; width: 9px; height: 9px;
+  border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg) translateY(-2px); transition: transform .2s;
+}
+.faq details[open] summary::after { transform: rotate(-135deg) translateY(-2px); border-color: var(--violet); }
+.faq details p { padding: 0 0 16px; color: var(--muted); font-size: 14.5px; }
+.support-messages { display: grid; gap: 10px; margin-top: 12px; }
+.support-message {
+  max-width: 92%; padding: 12px 14px; border-radius: 16px;
+  background: var(--surface); border: 1px solid var(--line);
+}
+.support-message.mine { margin-left: auto; background: var(--lilac); border-color: transparent; }
+.support-message-head {
+  display: flex; justify-content: space-between; gap: 12px;
+  color: var(--muted); font-size: 12px; margin-bottom: 5px;
+}
+.support-message-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; }
+.support-messages .empty {
+  margin-top: 0; padding: 22px 16px; text-align: center; color: var(--muted);
+  font-size: 14.5px; border: 1.5px dashed var(--line); border-radius: 18px;
+}
