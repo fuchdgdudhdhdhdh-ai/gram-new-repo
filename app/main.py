@@ -189,7 +189,7 @@ def create_app(config: Config | None = None, *, background: bool = True,
         Route("/", index),
         Route("/health", health),
         Route(f"/tg/{config.webhook_secret}", webhook, methods=["POST"]),
-        *make_routes(service, config.bot_token, wake),
+        *make_routes(service, config.bot_token, wake, telegram),
         Mount("/assets", StaticFiles(directory=WEBAPP / "assets", check_dir=False)),
     ]
     app = Starlette(routes=routes, lifespan=lifespan)
