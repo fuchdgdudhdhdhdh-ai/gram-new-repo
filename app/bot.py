@@ -105,7 +105,7 @@ class Bot:
         user_id = int(topic["user_id"])
         self.s.db.run("INSERT INTO support_messages(user_id, sender, text, created_at) VALUES (?, 'admin', ?, ?)",
                       user_id, text, self.s.now())
-        self.reply(user_id, "💬 <b>Поддержка:</b>\\n" + esc(text))
+        self.reply(user_id, "💬 <b>Поддержка:</b>\n" + esc(text))
 
     def _user_text(self, user_id: int, text: str) -> None:
         row = self.s.active_buy(user_id)
