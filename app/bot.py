@@ -351,7 +351,6 @@ class Bot:
 
         ref = int(parts[1])
         if action == "req":
-            self.s._need(ref, "await_requisites")
             row = self.s._need(ref, "await_requisites")
             self._set_input(admin_id, "req_parts", ref)
             self.reply(
