@@ -247,10 +247,10 @@ class BuyMixin(Base):
             self.notify_user(
                 row["user_id"],
                 f"💳 <b>Переведите ровно {fmt_rub(amount)} ₽</b>\n\n"
-                f"<code>{esc(first_line(text))}</code>\n\n"
+                f"<code>{esc(text)}</code>\n\n"
                 f"На оплату {self.config.pay_ttl // 60} мин. После перевода нажмите "
                 "«Я оплатил» в приложении и пришлите сюда PDF-чек.",
-                "Открыть и подтвердить оплату", "buy",
+                keyboard([{"text": "📋 Скопировать номер", "copy_text": {"text": first_line(text)}}]),
             )
             self.notify_admins(
                 f"Реквизиты по заявке №{buy_id} отправлены клиенту:\n<code>{esc(text)}</code>",
