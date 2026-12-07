@@ -348,6 +348,39 @@ def test_same_receipt_cannot_be_reused(svc):
     assert svc.submit_receipt(11, "F3", "UNIQ-2") == "await_address"
 
 
+
+def test_buy_three_installments_require_three_receipts(svc):
+    new_user(svc, 21)
+    svc.set_buy_rate(ADMIN, "95")
+    buy = svc.create_buy(21, amount="5000", rate="9500", payment_parts=3)
+    svc.add_order(ADMIN, "5000", "95")
+    oid = svc.buy(buy)["order_id"]
+    svc.accept_offer(21, buy, oid)
+    svc.set_requisites(ADMIN, buy, "Сбер 2202 0000 0000 0000")
+    row = svc.buy(buy)
+    assert svc._payment_amount(row) == 166666
+    svc.mark_paid(21, buy)
+    assert svc.submit_receipt(21, "PART1", "PART-UID-1") == "await_payment"
+    row = svc.buy(buy)
+    assert row["payment_part"] == 2 and svc._payment_amount(row) == 166666
+    svc.mark_paid(21, buy)
+    assert svc.submit_receipt(21, "PART2", "PART-UID-2") == "await_payment"
+    row = svc.buy(buy)
+    assert row["payment_part"] == 3 and svc._payment_amount(row) == 166668
+    svc.mark_paid(21, buy)
+    assert svc.submit_receipt(21, "PART3", "PART-UID-3") == "await_address"
+    assert len(outbox(svc, ADMIN, "sendDocument")) == 3
+    assert svc.buy(buy)["payment_parts"] == 3
+
+
+def test_admin_can_cancel_taken_order_and_warn_about_payment(svc):
+    buy, oid = _to_payment(svc, 22)
+    svc.cancel_order(ADMIN, oid)
+    assert svc.order(oid)["status"] == "cancelled"
+    assert svc.buy(buy)["status"] == "rejected"
+    assert any("Реквизиты уже были выданы" in t for t in texts(svc, ADMIN))
+    assert any("отменён администратором" in t for t in texts(svc, 22))
+
 def test_exotic_referral_param_does_not_crash(svc):
     new_user(svc, 1)
     for param in ("ref_²", "ref_١", "ref_", "ref_" + "9" * 40, "ref_1\n", "REF_1"):
