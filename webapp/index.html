@@ -133,6 +133,16 @@
     </section>
   </section>
 
+  <!-- Поддержка -->
+  <section id="view-support" class="view" hidden>
+    <section class="block"><h2>Поддержка</h2><p class="lead">Напишите нам — ответ появится здесь и в чате с ботом.</p>
+      <ul class="rows" id="support-messages"></ul>
+      <label class="field"><span class="field-label">Сообщение</span><textarea id="support-text" rows="3" maxlength="3000" placeholder="Опишите вопрос"></textarea></label>
+      <button class="btn primary" id="support-send">Отправить</button>
+      <p class="fine" id="support-note"></p>
+    </section>
+  </section>
+
   <!-- Админ -->
   <section id="view-admin" class="view" hidden>
     <p class="stat" id="adm-stats"></p>
@@ -204,6 +214,7 @@
     <span class="tab-icon"><svg viewBox="0 0 24 24"><path d="M17 7 7 17"/><path d="M15 17H7V9"/></svg></span>
     <span>Купить</span>
   </button>
+  <button data-tab="support" class="tab"><span class="tab-icon">?</span><span>Поддержка</span></button>
   <button data-tab="ref" class="tab">
     <span class="tab-icon"><svg viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.5-3 3-4.5 5.5-4.5s5 1.5 5.5 4.5"/><circle cx="17" cy="9.5" r="2.2"/><path d="M16.5 14.4c2.3 0 4 1.2 4.5 3.6"/></svg></span>
     <span>Рефералы</span>
