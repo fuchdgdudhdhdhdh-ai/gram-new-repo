@@ -59,3 +59,8 @@ def kb_review(buy_id: int) -> dict:
 
 def kb_cancel_only(buy_id: int) -> dict:
     return keyboard([btn("Отменить заявку", f"a:bcancel:{buy_id}")])
+
+
+def first_line(value: str) -> str:
+    """Реквизит для копирования: только первая непустая строка (телефон)."""
+    return next((line.strip() for line in str(value or "").splitlines() if line.strip()), "")
