@@ -159,6 +159,7 @@ function render() {
   renderSell();
   renderBuy();
   renderRef();
+  if (tab === "support") loadSupport();
   if (tab === "admin" && S.me.admin) loadAdmin();
 }
 
@@ -169,6 +170,7 @@ function showTab(name, initial = false) {
   $$(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === name));
   if (!initial) window.scrollTo({ top: 0 });
   if (name === "ref" && S) { store.set("seenTickets", String(S.me.tickets)); renderRef(); }
+  if (name === "support") loadSupport();
   if (name === "admin") loadAdmin();
 }
 $("#tabs").addEventListener("click", (e) => {
@@ -547,6 +549,27 @@ document.addEventListener("click", (e) => {
   }
 });
 
+/* ---------- поддержка ---------- */
+let supportBusy = false;
+async function loadSupport() {
+  try {
+    const data = await api("/api/support/state");
+    $("#support-note").textContent = data.enabled ? "Ответы поддержки также придут в чат с ботом." : "Чат поддержки пока не настроен администратором.";
+    $("#support-send").disabled = !data.enabled;
+    $("#support-messages").innerHTML = data.messages.map(m =>
+      `<li class="col"><div class="row-title">${m.sender === "admin" ? "Поддержка" : "Вы"}</div><div class="row-sub">${esc(m.text)}</div></li>`).join("") || '<li class="row-sub">Сообщений пока нет</li>';
+  } catch (e) { /* обновится при следующем открытии */ }
+}
+$("#support-send").addEventListener("click", async () => {
+  const field = $("#support-text"), value = field.value.trim();
+  if (!value || supportBusy) return;
+  supportBusy = true; $("#support-send").disabled = true;
+  try {
+    await api("/api/support/send", {text:value});
+    field.value = ""; await loadSupport();
+  } catch (e) { toast(e.message, true); }
+  finally { supportBusy = false; $("#support-send").disabled = false; }
+});
 /* ---------- админ ---------- */
 let A = null;
 const ORDER_STATUS = { open: ["Свободен", "ok"], offered: ["Предложен", "wait"], taken: ["Принят", "wait"] };
@@ -663,7 +686,7 @@ if (tg) {
   tg.onEvent && tg.onEvent("themeChanged", applyTheme);
 }
 const wanted = new URLSearchParams(location.search).get("tab");
-if (["sell", "buy", "ref", "admin"].includes(wanted)) tab = wanted;
+if (["sell", "buy", "ref", "admin", "support"].includes(wanted)) tab = wanted;
 
 if (!tg || !tg.initData) showBlocked();
 else {
