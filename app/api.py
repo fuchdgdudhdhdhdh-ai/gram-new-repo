@@ -11,7 +11,6 @@ from starlette.routing import Route
 from .auth import AuthError, validate_init_data
 from .services import Service, UserError
 from .services.wallet import DUST
-from .ui import first_line
 
 log = logging.getLogger("api")
 MAX_BODY = 16 * 1024
@@ -30,7 +29,7 @@ def _buy_view(s: Service, row) -> dict:
         view["order"] = {"id": order["id"], "amount": order["amount"],
                          "rate": order["rate"], "gram": str(gram)}
     if row["status"] in ("await_payment", "await_receipt", "await_address", "review"):
-        view["requisites"] = first_line(row["requisites"])
+        view["requisites"] = row["requisites"]
     return view
 
 
