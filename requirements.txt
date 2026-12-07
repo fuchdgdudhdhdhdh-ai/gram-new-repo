@@ -1,0 +1,4 @@
+starlette>=1.0,<2
+uvicorn>=0.30
+requests>=2.31
+psycopg[binary]>=3.2,<4

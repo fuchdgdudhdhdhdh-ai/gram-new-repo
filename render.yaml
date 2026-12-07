@@ -1,0 +1,30 @@
+# Blueprint для Render: New → Blueprint → выбрать этот репозиторий.
+# Данные (балансы, заявки) лежат в PostgreSQL на Render, диск не нужен.
+# Базу создайте отдельно: New → PostgreSQL. Затем в сервисе бота откройте
+# Environment и в DATABASE_URL вставьте Internal Database URL этой базы.
+services:
+  - type: web
+    name: gram-exchange-bot
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn run:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: DATABASE_URL
+        sync: false
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_IDS
+        sync: false
+      - key: DEPOSIT_ADDRESS
+        sync: false
+      - key: TONCENTER_API_KEY
+        sync: false
+      - key: SUPPORT_USERNAME
+        sync: false
+      - key: MINIAPP_SHORT_NAME
+        sync: false

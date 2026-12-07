@@ -1,0 +1,175 @@
+"""HTTP-интерфейс мини-приложения. Каждый запрос подписан Telegram (initData)."""
+from __future__ import annotations
+
+import json
+import logging
+
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.routing import Route
+
+from .auth import AuthError, validate_init_data
+from .services import Service, UserError
+from .services.wallet import DUST
+
+log = logging.getLogger("api")
+MAX_BODY = 16 * 1024
+
+
+def _buy_view(s: Service, row) -> dict:
+    view = {
+        "id": row["id"], "status": row["status"], "want": row["want"],
+        "deadline": row["deadline"], "address": row["address"],
+        "has_receipt": bool(row["receipt_file"]), "reason": row["reason"],
+        "created_at": row["created_at"], "changed_at": row["changed_at"],
+    }
+    if row["order_id"]:
+        order = s.order(row["order_id"])
+        _, _, gram = s._deal(row)
+        view["order"] = {"id": order["id"], "amount": order["amount"],
+                         "rate": order["rate"], "gram": str(gram)}
+    if row["status"] in ("await_payment", "await_receipt", "await_address", "review"):
+        view["requisites"] = row["requisites"]
+    return view
+
+
+def build_state(s: Service, user_id: int) -> dict:
+    me = s.user(user_id)
+    rate = s.buy_rate()
+    active = s.active_buy(user_id)
+    history = s.db.all("SELECT * FROM buys WHERE user_id = ? ORDER BY id DESC LIMIT 6", user_id)
+    sells = s.db.all("SELECT * FROM sells WHERE user_id = ? ORDER BY id DESC LIMIT 8", user_id)
+    invited = s.db.one("SELECT COUNT(*) c FROM users WHERE referrer_id = ?", user_id)["c"]
+    cfg = s.config
+    return {
+        "now": s.now(),
+        "me": {
+            "id": me["id"], "name": me["first_name"], "balance": str(me["balance"]),
+            "tickets": me["tickets"], "admin": s.is_admin(user_id),
+        },
+        "cfg": {
+            "address": cfg.deposit_address, "min_sell": str(cfg.min_sell),
+            "min_buy": cfg.min_buy, "max_buy": cfg.max_buy,
+            "support": cfg.support_username, "pay_minutes": cfg.pay_ttl // 60,
+            "offer_minutes": cfg.offer_ttl // 60,
+        },
+        "sell_rate": s.sell_rate(),
+        "buy_rate": ({"rate": rate["rate"], "fresh": rate["day"] == s.today()} if rate else None),
+        "buy": _buy_view(s, active) if active else None,
+        "buys": [_buy_view(s, r) for r in history if not active or r["id"] != active["id"]],
+        "sells": [{"id": r["id"], "amount": str(r["amount"]), "payout": r["payout"],
+                   "status": r["status"], "reason": r["reason"], "at": r["created_at"]}
+                  for r in sells],
+        "ref": {"link": s.referral_link(user_id), "invited": invited,
+                "per_referral": 10, "tickets": me["tickets"]},
+    }
+
+
+def build_admin(s: Service) -> dict:
+    db = s.db
+    rate = s.buy_rate()
+    return {
+        "buy_rate": rate["rate"] if rate else None,
+        "buy_rate_day": rate["day"] if rate else None,
+        "today": s.today(),
+        "orders": [dict(r) for r in db.all(
+            "SELECT id, amount, rate, status FROM orders "
+            "WHERE status IN ('open','offered','taken') ORDER BY id DESC LIMIT 30")],
+        "waiting": [{"id": r["id"], "want": r["want"], "user": r["user_id"],
+                     "name": (s.user(r["user_id"]) or {"first_name": ""})["first_name"]}
+                    for r in db.all("SELECT * FROM buys WHERE status = 'waiting' ORDER BY id")],
+        "unassigned": [{"id": r["id"], "amount": str(r["amount"]), "comment": r["comment"],
+                        "source": r["source"], "at": r["created_at"]}
+                       for r in db.all("SELECT * FROM deposits WHERE user_id IS NULL AND amount >= ? "
+                                       "ORDER BY id DESC LIMIT 100", DUST)],
+        "stats": {
+            "users": db.one("SELECT COUNT(*) FROM users")[0],
+            "held": str(db.one("SELECT COALESCE(SUM(balance),0) FROM users")[0]),
+            "sells_pending": db.one("SELECT COUNT(*) FROM sells WHERE status='pending'")[0],
+            "buys_active": db.one(
+                "SELECT COUNT(*) FROM buys WHERE status NOT IN ('done','cancelled','rejected')")[0],
+        },
+    }
+
+
+def make_routes(s: Service, token: str, wake) -> list[Route]:
+    """wake() будит отправку уведомлений после изменения данных."""
+
+    async def call(request: Request, fn, admin: bool = False):
+        if int(request.headers.get("content-length") or 0) > MAX_BODY:
+            return JSONResponse({"error": "Слишком большой запрос"}, 413)
+        try:
+            auth = validate_init_data(request.headers.get("x-init-data", ""), token)
+        except AuthError:
+            return JSONResponse(
+                {"error": "Откройте приложение из Telegram: нажмите кнопку в чате с ботом"}, 401)
+        user = auth["user"]
+        user_id = int(user["id"])
+        try:
+            body = json.loads(await request.body() or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError
+        except ValueError:
+            return JSONResponse({"error": "Некорректный запрос"}, 400)
+        try:
+            s.touch_user(user, auth["start_param"])
+            if admin and not s.is_admin(user_id):
+                return JSONResponse({"error": "Нет доступа"}, 403)
+            result = fn(user_id, body)
+            return JSONResponse(result if result is not None else {"ok": True})
+        except UserError as e:
+            return JSONResponse({"error": str(e)}, 400)
+        except Exception:                       # noqa: BLE001
+            log.exception("Ошибка в запросе %s", request.url.path)
+            return JSONResponse({"error": "Что-то пошло не так. Попробуйте ещё раз"}, 500)
+        finally:
+            wake()
+
+    def route(path: str, fn, admin: bool = False) -> Route:
+        async def endpoint(request: Request):
+            return await call(request, fn, admin)
+        return Route(path, endpoint, methods=["POST"])
+
+    def num(body: dict, name: str) -> int:
+        try:
+            return int(body[name])
+        except (KeyError, TypeError, ValueError):
+            raise UserError("Обновите приложение и попробуйте ещё раз") from None
+
+    def state(uid, body):
+        return build_state(s, uid)
+
+    def sell(uid, body):
+        s.create_sell(uid, amount=body.get("amount"), phone=body.get("phone"),
+                      bank=body.get("bank"), name=body.get("name"),
+                      rate=body.get("rate"), key=body.get("key"))
+
+    def buy(uid, body):
+        s.create_buy(uid, amount=body.get("amount"), rate=body.get("rate"))
+
+    def adjust(uid, body):
+        s.adjust_balance(uid, num(body, "user"), body.get("amount"), body.get("note", ""))
+
+    def admin_state(uid, body):
+        return build_admin(s)
+
+    return [
+        route("/api/state", state),
+        route("/api/sell", sell),
+        route("/api/buy", buy),
+        route("/api/buy/cancel", lambda u, b: s.cancel_buy(u, num(b, "id"))),
+        route("/api/buy/accept", lambda u, b: s.accept_offer(u, num(b, "id"), num(b, "order"))),
+        route("/api/buy/decline", lambda u, b: s.decline_offer(u, num(b, "id"), num(b, "order"))),
+        route("/api/buy/paid", lambda u, b: s.mark_paid(u, num(b, "id"))),
+        route("/api/buy/address", lambda u, b: s.set_address(u, num(b, "id"), b.get("address"))),
+        route("/api/admin/state", admin_state, True),
+        route("/api/admin/rate", lambda u, b: s.set_buy_rate(u, b.get("rate")), True),
+        route("/api/admin/sellrate", lambda u, b: s.set_sell_rate(u, b.get("rate")), True),
+        route("/api/admin/order", lambda u, b: s.add_order(u, b.get("amount"), b.get("rate")), True),
+        route("/api/admin/order/cancel", lambda u, b: s.cancel_order(u, num(b, "id")), True),
+        route("/api/admin/order/offer",
+              lambda u, b: s.offer_manually(u, num(b, "order"), num(b, "buy")), True),
+        route("/api/admin/deposit/assign",
+              lambda u, b: s.assign_deposit(u, num(b, "id"), num(b, "user")), True),
+        route("/api/admin/balance", adjust, True),
+    ]

@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="light dark">
+<title>Gram</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/app.css?v=__V__">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+
+<div id="boot" class="boot" aria-live="polite">
+  <div class="boot-coin"></div>
+</div>
+
+<div id="blocked" class="blocked" hidden>
+  <div class="blocked-box">
+    <h1>Откройте из Telegram</h1>
+    <p>Приложение работает только внутри Telegram. Найдите бота и нажмите кнопку «Открыть».</p>
+  </div>
+</div>
+
+<main id="app" class="app" hidden>
+
+  <!-- Продать -->
+  <section id="view-sell" class="view" hidden>
+    <div class="panel">
+      <div class="panel-coin" aria-hidden="true"></div>
+      <p class="panel-hint">Ваш баланс</p>
+      <p class="panel-sum"><span id="balance">0</span><span class="unit">GRAM</span></p>
+      <p class="panel-sub" id="balance-rub"></p>
+    </div>
+
+    <section class="block">
+      <h2>Пополнить баланс</h2>
+      <p class="lead">Отправьте GRAM на этот адрес из любого кошелька. В комментарии к переводу напишите свой номер, иначе мы не поймём, чей это перевод.</p>
+      <div class="copy-box">
+        <div class="copy-text">
+          <span class="copy-label">Адрес</span>
+          <span class="mono" id="dep-address"></span>
+        </div>
+        <button class="copy-btn" data-copy="address" aria-label="Скопировать адрес">
+          <svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="3"/><path d="M15.5 8.5v-1a3 3 0 0 0-3-3h-5a3 3 0 0 0-3 3v5a3 3 0 0 0 3 3h1"/></svg>
+        </button>
+      </div>
+      <div class="copy-box">
+        <div class="copy-text">
+          <span class="copy-label">Комментарий к переводу</span>
+          <span class="mono big" id="dep-comment"></span>
+        </div>
+        <button class="copy-btn" data-copy="comment" aria-label="Скопировать комментарий">
+          <svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="3"/><path d="M15.5 8.5v-1a3 3 0 0 0-3-3h-5a3 3 0 0 0-3 3v5a3 3 0 0 0 3 3h1"/></svg>
+        </button>
+      </div>
+      <p class="fine">Обычно GRAM приходят на баланс в течение пары минут. Мы напишем вам в бот.</p>
+    </section>
+
+    <section class="block">
+      <h2>Продать GRAM</h2>
+      <p class="lead">Покупаем по <b id="sell-rate"></b> ₽ за 1 GRAM. Деньги отправим на ваш банк.</p>
+      <label class="field">
+        <span class="field-label">Сколько GRAM продать</span>
+        <span class="input-wrap">
+          <input id="sell-amount" inputmode="decimal" autocomplete="off" placeholder="0">
+          <button type="button" class="chip" id="sell-all">Всё</button>
+        </span>
+      </label>
+      <p class="hint" id="sell-hint" aria-live="polite"></p>
+
+      <div class="reveal" id="sell-reveal">
+        <div class="reveal-inner">
+          <div class="get-line">Получите <b id="sell-get"></b></div>
+          <label class="field">
+            <span class="field-label">Номер телефона</span>
+            <input id="sell-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 900 000-00-00">
+          </label>
+          <label class="field">
+            <span class="field-label">Банк</span>
+            <input id="sell-bank" autocomplete="off" placeholder="Например, Т-Банк">
+          </label>
+          <label class="field">
+            <span class="field-label">Имя получателя</span>
+            <input id="sell-name" autocomplete="name" placeholder="Как в банке, например Иван П.">
+          </label>
+          <button class="btn primary" id="sell-go">Продать GRAM</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="sells-block" hidden>
+      <h2>Ваши заявки</h2>
+      <ul class="rows" id="sells-list"></ul>
+    </section>
+  </section>
+
+  <!-- Купить -->
+  <section id="view-buy" class="view" hidden></section>
+
+  <!-- Рефералы -->
+  <section id="view-ref" class="view" hidden>
+    <div class="ticket-wrap">
+      <div class="ticket" aria-hidden="true">
+        <svg viewBox="0 0 320 150" preserveAspectRatio="none">
+          <path class="ticket-shape" d="M18 2h284a16 16 0 0 1 16 16v28a15 15 0 0 0 0 30v56a16 16 0 0 1-16 16H18a16 16 0 0 1-16-16V76a15 15 0 0 0 0-30V18A16 16 0 0 1 18 2z"/>
+          <path class="ticket-cut" d="M228 12v126" />
+        </svg>
+        <div class="ticket-main">
+          <p class="ticket-label">Ваши билеты</p>
+          <p class="ticket-num" id="tickets">0</p>
+        </div>
+        <div class="ticket-side"><span>+10</span><small>за друга</small></div>
+      </div>
+    </div>
+
+    <section class="block">
+      <h2>Приглашайте друзей</h2>
+      <p class="lead">За каждого, кто впервые зашёл в бота по вашей ссылке, начисляем 10 билетов. Розыгрыши пока не проходят, но билеты копятся и дождутся запуска.</p>
+      <div class="copy-box">
+        <div class="copy-text">
+          <span class="copy-label">Ваша ссылка</span>
+          <span class="mono" id="ref-link"></span>
+        </div>
+        <button class="copy-btn" data-copy="link" aria-label="Скопировать ссылку">
+          <svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="3"/><path d="M15.5 8.5v-1a3 3 0 0 0-3-3h-5a3 3 0 0 0-3 3v5a3 3 0 0 0 3 3h1"/></svg>
+        </button>
+      </div>
+      <button class="btn primary" id="ref-share">Отправить другу</button>
+      <p class="stat" id="ref-stat"></p>
+    </section>
+  </section>
+
+  <!-- Админ -->
+  <section id="view-admin" class="view" hidden>
+    <p class="stat" id="adm-stats"></p>
+
+    <section class="block">
+      <h2>Курс покупки</h2>
+      <p class="lead" id="adm-rate-note"></p>
+      <div class="inline-form">
+        <input id="adm-rate" inputmode="decimal" placeholder="₽ за 1 GRAM" autocomplete="off">
+        <button class="btn small primary" id="adm-rate-go">Сохранить</button>
+      </div>
+      <p class="lead mt">Курс продажи, по которому берём GRAM у людей: <b id="adm-sell-now"></b> ₽</p>
+      <div class="inline-form">
+        <input id="adm-sellrate" inputmode="decimal" placeholder="₽ за 1 GRAM" autocomplete="off">
+        <button class="btn small secondary" id="adm-sellrate-go">Сохранить</button>
+      </div>
+    </section>
+
+    <section class="block">
+      <h2>Новый ордер</h2>
+      <p class="lead">Укажите сумму в рублях и курс. Сколько это GRAM, посчитаем сами.</p>
+      <div class="inline-form two">
+        <input id="adm-order-amount" inputmode="decimal" placeholder="Сумма, ₽" autocomplete="off">
+        <input id="adm-order-rate" inputmode="decimal" placeholder="Курс, ₽" autocomplete="off">
+      </div>
+      <button class="btn primary" id="adm-order-go">Добавить ордер</button>
+    </section>
+
+    <section class="block" id="adm-wait-block" hidden>
+      <h2>Ждут ордер</h2>
+      <ul class="rows" id="adm-wait"></ul>
+    </section>
+
+    <section class="block">
+      <h2>Ордера</h2>
+      <ul class="rows" id="adm-orders"></ul>
+    </section>
+
+    <section class="block" id="adm-dep-block" hidden>
+      <h2>Переводы без получателя</h2>
+      <p class="lead">Комментарий был пустой или неверный. Впишите номер пользователя, чтобы зачислить.</p>
+      <ul class="rows" id="adm-deps"></ul>
+    </section>
+
+    <section class="block">
+      <h2>Изменить баланс</h2>
+      <div class="inline-form two">
+        <input id="adm-bal-user" inputmode="numeric" placeholder="Номер пользователя" autocomplete="off">
+        <input id="adm-bal-amount" inputmode="decimal" placeholder="+10 или -2,5" autocomplete="off">
+      </div>
+      <input id="adm-bal-note" placeholder="Комментарий (его увидит клиент)" autocomplete="off">
+      <button class="btn secondary" id="adm-bal-go">Изменить баланс</button>
+    </section>
+  </section>
+</main>
+
+<nav id="tabs" class="tabs" hidden aria-label="Разделы">
+  <button data-tab="sell" class="tab">
+    <span class="tab-icon"><svg viewBox="0 0 24 24"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></span>
+    <span>Продать</span>
+  </button>
+  <button data-tab="buy" class="tab">
+    <span class="tab-icon"><svg viewBox="0 0 24 24"><path d="M17 7 7 17"/><path d="M15 17H7V9"/></svg></span>
+    <span>Купить</span>
+  </button>
+  <button data-tab="ref" class="tab">
+    <span class="tab-icon"><svg viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.5-3 3-4.5 5.5-4.5s5 1.5 5.5 4.5"/><circle cx="17" cy="9.5" r="2.2"/><path d="M16.5 14.4c2.3 0 4 1.2 4.5 3.6"/></svg></span>
+    <span>Рефералы</span>
+    <i class="dot" id="ref-dot" hidden></i>
+  </button>
+  <button data-tab="admin" class="tab" id="tab-admin" hidden>
+    <span class="tab-icon"><svg viewBox="0 0 24 24"><path d="M5 8h9M18 8h1M5 16h1M10 16h9"/><circle cx="16" cy="8" r="2"/><circle cx="8" cy="16" r="2"/></svg></span>
+    <span>Админ</span>
+  </button>
+</nav>
+
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-back" data-close></div>
+  <div class="sheet-body" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="sheet-grip"></div>
+    <h3 id="sheet-title"></h3>
+    <p class="sheet-lead" id="sheet-lead" hidden></p>
+    <dl class="sheet-rows" id="sheet-rows"></dl>
+    <p class="sheet-note" id="sheet-note" hidden></p>
+    <button class="btn primary" id="sheet-ok"></button>
+    <button class="btn ghost" id="sheet-no" data-close></button>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="/assets/app.js?v=__V__"></script>
+</body>
+</html>
