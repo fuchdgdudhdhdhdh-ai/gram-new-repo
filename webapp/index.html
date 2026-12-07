@@ -135,11 +135,53 @@
 
   <!-- Поддержка -->
   <section id="view-support" class="view" hidden>
-    <section class="block"><h2>Поддержка</h2><p class="lead">Напишите нам — ответ появится здесь и в чате с ботом.</p>
-      <ul class="rows" id="support-messages"></ul>
-      <label class="field"><span class="field-label">Сообщение</span><textarea id="support-text" rows="3" maxlength="3000" placeholder="Опишите вопрос"></textarea></label>
-      <button class="btn primary" id="support-send">Отправить</button>
-      <p class="fine" id="support-note"></p>
+    <div class="panel support-hero">
+      <div class="panel-coin" aria-hidden="true"></div>
+      <p class="panel-hint">Поддержка</p>
+      <p class="panel-sum">Мы на связи</p>
+      <p class="panel-sub">Обычно отвечаем в течение 15 минут</p>
+    </div>
+
+    <section class="block">
+      <h2>Нужна помощь?</h2>
+      <p class="lead">Опишите вопрос — оператор ответит здесь и в чате с ботом.</p>
+
+      <div class="topics" id="support-topics" role="group" aria-label="Тема обращения">
+        <button class="topic on" type="button" data-support-topic="Покупка" aria-pressed="true">Покупка</button>
+        <button class="topic" type="button" data-support-topic="Продажа" aria-pressed="false">Продажа</button>
+        <button class="topic" type="button" data-support-topic="Рефералы" aria-pressed="false">Рефералы</button>
+        <button class="topic" type="button" data-support-topic="Другое" aria-pressed="false">Другое</button>
+      </div>
+
+      <label class="field">
+        <span class="field-label">Номер заявки (если есть)</span>
+        <input id="support-order" type="text" inputmode="numeric" maxlength="12" placeholder="Например, 1042">
+      </label>
+
+      <label class="field">
+        <span class="field-label">Ваш вопрос</span>
+        <textarea id="support-text" rows="4" maxlength="1000" placeholder="Опишите, что произошло"></textarea>
+      </label>
+      <div class="hint" id="support-length">До 1000 символов</div>
+
+      <button class="btn primary" id="support-send" type="button">Отправить</button>
+      <button class="btn secondary" id="support-telegram" type="button" hidden>Написать оператору в Telegram</button>
+      <p class="fine" id="support-note" aria-live="polite"></p>
+    </section>
+
+    <section class="block">
+      <h2>Частые вопросы</h2>
+      <div class="faq">
+        <details><summary>Сколько идёт обмен?</summary><p>Обычно до 15 минут после того, как мы получили оплату. В редких случаях — дольше.</p></details>
+        <details><summary>Что делать, если я оплатил, а GRAM не пришли?</summary><p>Откройте нужную заявку и напишите нам её номер — оператор проверит платёж вручную.</p></details>
+        <details><summary>Как работает реферальная программа?</summary><p>Отправьте друзьям свою ссылку. Бонус начисляется после их первой завершённой сделки.</p></details>
+        <details><summary>Можно ли отменить заявку?</summary><p>Пока вы не оплатили — да, в один клик. После оплаты отмена только через поддержку.</p></details>
+      </div>
+    </section>
+
+    <section class="block">
+      <h2>Мои обращения</h2>
+      <ul class="rows support-messages" id="support-messages" aria-live="polite"></ul>
     </section>
   </section>
 
