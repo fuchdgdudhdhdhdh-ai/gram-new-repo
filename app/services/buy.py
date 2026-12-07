@@ -78,7 +78,7 @@ class BuyMixin(Base):
             try:
                 payment_parts = int(payment_parts)
             except (TypeError, ValueError):
-                raise UserError('Выберите 1, 2 или 3 платежа') from None
+                raise UserError('Выберите от 1 до 5 платежей') from None
             if payment_parts not in (1, 2, 3):
                 raise UserError('Выберите 1, 2 или 3 платежа')
             if want < self.config.min_buy:
@@ -89,13 +89,14 @@ class BuyMixin(Base):
                 raise UserError("У вас уже есть активная заявка")
             now = self.now()
             buy_id = self.db.run(
-                "INSERT INTO buys(user_id, want, status, payment_parts, payment_part, created_at, changed_at) "
-                "VALUES (?, ?, 'waiting', ?, 1, ?, ?)",
+                "INSERT INTO buys(user_id, want, status, payment_parts, payment_limit, payment_part, created_at, changed_at) "
+                "VALUES (?, ?, 'waiting', 1, ?, 1, ?, ?)",
                 user_id, want, payment_parts, now, now,
             ).lastrowid
             self.notify_admins(
                 f"🛒 <b>Заявка на покупку №{buy_id}</b>: хочет купить на <b>{fmt_rub(want)} ₽</b>\n"
                 f"Курс дня: {fmt_rub(current['rate'])} ₽\n"
+                f"Максимум платежей: до {payment_parts}\n"
                 f"Клиент: {self.label(user_id)}",
                 keyboard([btn("➕ Добавить ордер", "a:neworder")]),
             )
