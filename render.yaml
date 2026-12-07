@@ -26,5 +26,7 @@ services:
         sync: false
       - key: SUPPORT_USERNAME
         sync: false
+      - key: SUPPORT_FORUM_CHAT_ID
+        sync: false
       - key: MINIAPP_SHORT_NAME
         sync: false
