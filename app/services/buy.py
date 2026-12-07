@@ -149,12 +149,41 @@ class BuyMixin(Base):
         return order_id
 
     def cancel_order(self, admin_id: int, order_id: int) -> None:
+        """Отменяет ордер в любом активном состоянии и безопасно закрывает связанную заявку."""
         with self.db.tx():
-            cur = self.db.run(
-                "UPDATE orders SET status = 'cancelled' WHERE id = ? AND status = 'open'", order_id
+            order = self.order(order_id)
+            if not order or order["status"] not in ("open", "offered", "taken"):
+                raise UserError("Ордер уже отменён или завершён")
+            linked = self.db.one(
+                "SELECT * FROM buys WHERE order_id = ? AND status IN (" +
+                ",".join("?" * len(ACTIVE)) + ") ORDER BY id DESC LIMIT 1",
+                order_id, *ACTIVE,
             )
-            if cur.rowcount != 1:
-                raise UserError("Удалить можно только свободный ордер")
+            self.db.run("UPDATE orders SET status = 'cancelled' WHERE id = ?", order_id)
+            if linked:
+                # Если реквизиты уже отправлены, пользователь мог успеть перевести деньги:
+                # заявка закрывается, но оператор получает отдельное предупреждение.
+                paid_stage = linked["status"] not in BEFORE_REQUISITES
+                self._move(linked["id"], "rejected",
+                           reason="Ордер отменён администратором")
+                warning = (
+                    "\n⚠️ Реквизиты уже были выданы. Если клиент успел перевести деньги, "
+                    "нужно отдельно проверить платёж."
+                    if paid_stage else ""
+                )
+                self.notify_user(
+                    linked["user_id"],
+                    f"Ордер по заявке №{linked['id']} отменён администратором. "
+                    "Создайте новую заявку, если хотите продолжить.",
+                    tab="buy",
+                )
+                self.notify_admins(
+                    f"Ордер №{order_id} отменён администратором. "
+                    f"Связанная заявка №{linked['id']} закрыта.{warning}"
+                )
+            else:
+                self.notify_admins(f"Ордер №{order_id} отменён администратором.")
+            self.match()
 
     def match(self) -> None:
         """Раздаёт свободные ордера: по очереди, тем, чья сумма не меньше ордера."""
