@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import inspect
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -93,7 +94,7 @@ def build_admin(s: Service) -> dict:
     }
 
 
-def make_routes(s: Service, token: str, wake) -> list[Route]:
+def make_routes(s: Service, token: str, wake, telegram=None) -> list[Route]:
     """wake() будит отправку уведомлений после изменения данных."""
 
     async def call(request: Request, fn, admin: bool = False):
@@ -117,6 +118,8 @@ def make_routes(s: Service, token: str, wake) -> list[Route]:
             if admin and not s.is_admin(user_id):
                 return JSONResponse({"error": "Нет доступа"}, 403)
             result = fn(user_id, body)
+            if inspect.isawaitable(result):
+                result = await result
             return JSONResponse(result if result is not None else {"ok": True})
         except UserError as e:
             return JSONResponse({"error": str(e)}, 400)
@@ -140,6 +143,42 @@ def make_routes(s: Service, token: str, wake) -> list[Route]:
     def state(uid, body):
         return build_state(s, uid)
 
+    async def support_state(uid, body):
+        rows = s.db.all("SELECT sender, text, created_at FROM support_messages WHERE user_id = ? ORDER BY id DESC LIMIT 100", uid)
+        return {"messages": [dict(r) for r in reversed(rows)],
+                "enabled": bool(s.config.support_forum_chat_id)}
+
+    async def support_send(uid, body):
+        text = str(body.get("text") or "").strip()
+        if not text or len(text) > 3000:
+            raise UserError("Сообщение должно содержать от 1 до 3000 символов")
+        chat_id = s.config.support_forum_chat_id
+        if not chat_id or telegram is None:
+            raise UserError("Чат поддержки пока не настроен")
+        topic = s.db.one("SELECT thread_id FROM support_topics WHERE user_id = ?", uid)
+        if not topic:
+            user = s.user(uid)
+            title = ((("@" + user["username"]) if user and user["username"] else
+                      (user["first_name"] if user else "Клиент")) + f" · {uid}")[:128]
+            created = await telegram.call("createForumTopic", {"chat_id": chat_id, "name": title})
+            thread_id = int(created["message_thread_id"])
+            buys = s.db.all("SELECT id, want, status FROM buys WHERE user_id = ? AND status NOT IN ('done','cancelled','rejected') ORDER BY id", uid)
+            deals = ", ".join(f"№{r['id']} — {r['want']/100:.2f} ₽ ({r['status']})" for r in buys) or "нет"
+            intro = (f"Клиент: {title}\\nTelegram ID: <code>{uid}</code>\\n"
+                     f"Баланс: <b>{(user['balance'] if user else 0)/1_000_000_000:.4f} GRAM</b>\\n"
+                     f"Открытые сделки: {deals}")
+            await telegram.call("sendMessage", {"chat_id": chat_id, "message_thread_id": thread_id,
+                                                "text": intro, "parse_mode": "HTML"})
+            s.db.run("INSERT INTO support_topics(user_id, thread_id, created_at) VALUES (?, ?, ?)",
+                     uid, thread_id, s.now())
+        else:
+            thread_id = int(topic["thread_id"])
+        await telegram.call("sendMessage", {"chat_id": chat_id, "message_thread_id": thread_id,
+                                            "text": text})
+        s.db.run("INSERT INTO support_messages(user_id, sender, text, created_at) VALUES (?, 'user', ?, ?)",
+                 uid, text, s.now())
+        return {"ok": True}
+
     def sell(uid, body):
         s.create_sell(uid, amount=body.get("amount"), phone=body.get("phone"),
                       bank=body.get("bank"), name=body.get("name"),
@@ -161,6 +200,8 @@ def make_routes(s: Service, token: str, wake) -> list[Route]:
 
     return [
         route("/api/state", state),
+        route("/api/support/state", support_state),
+        route("/api/support/send", support_send),
         route("/api/sell", sell),
         route("/api/buy", buy),
         route("/api/buy/cancel", lambda u, b: s.cancel_buy(u, num(b, "id"))),
