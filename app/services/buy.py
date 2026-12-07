@@ -79,8 +79,8 @@ class BuyMixin(Base):
                 payment_parts = int(payment_parts)
             except (TypeError, ValueError):
                 raise UserError('Выберите от 1 до 5 платежей') from None
-            if payment_parts not in (1, 2, 3):
-                raise UserError('Выберите 1, 2 или 3 платежа')
+            if payment_parts not in (1, 2, 3, 4, 5):
+                raise UserError('Выберите от 1 до 5 платежей')
             if want < self.config.min_buy:
                 raise UserError(f"Минимальная сумма — {fmt_rub(self.config.min_buy)} ₽")
             if want > self.config.max_buy:
