@@ -156,6 +156,27 @@ class _Common:
             key, str(value),
         )
 
+    def clear_except_balances_and_active_orders(self) -> None:
+        """Удалить операционные данные, сохранив балансы и действующие ордера."""
+        with self.tx():
+            for table in TABLES:
+                if table not in ("users", "orders"):
+                    self.run(f"DELETE FROM {table}")
+            self.run(
+                "DELETE FROM orders WHERE status NOT IN ('open', 'offered', 'taken')"
+            )
+            # Привязки к удалённым заявкам исчезнут, поэтому занятые ордера
+            # возвращаем в очередь, сохраняя их сумму, курс и идентификатор.
+            self.run(
+                "UPDATE orders SET status = 'open' WHERE status IN ('offered', 'taken')"
+            )
+            # Оставляем только Telegram ID и баланс; профильные и статистические
+            # данные пользователей очищаются.
+            self.run(
+                "UPDATE users SET username = '', first_name = '', total_in = 0, "
+                "referrer_id = NULL, tickets = 0"
+            )
+
 
 # ---------------------------------------------------------------- SQLite
 
