@@ -56,7 +56,11 @@ class Bot:
     # ---------- сообщения ----------
 
     async def _message(self, msg: dict) -> None:
-        if (msg.get("chat") or {}).get("type") != "private" or "from" not in msg:
+        chat = msg.get("chat") or {}
+        if chat.get("id") == self.s.config.support_forum_chat_id and msg.get("message_thread_id"):
+            await self._support_admin_reply(msg)
+            return
+        if chat.get("type") != "private" or "from" not in msg:
             return
         user = msg["from"]
         user_id = user["id"]
@@ -86,6 +90,22 @@ class Bot:
                 self._user_text(user_id, text)
         except UserError as e:
             self.reply(user_id, esc(e))
+
+    async def _support_admin_reply(self, msg: dict) -> None:
+        admin = msg.get("from") or {}
+        if not self.s.is_admin(int(admin.get("id") or 0)):
+            return
+        thread_id = int(msg["message_thread_id"])
+        topic = self.s.db.one("SELECT user_id FROM support_topics WHERE thread_id = ?", thread_id)
+        if not topic:
+            return
+        text = (msg.get("text") or msg.get("caption") or "").strip()
+        if not text:
+            return
+        user_id = int(topic["user_id"])
+        self.s.db.run("INSERT INTO support_messages(user_id, sender, text, created_at) VALUES (?, 'admin', ?, ?)",
+                      user_id, text, self.s.now())
+        self.reply(user_id, "💬 <b>Поддержка:</b>\\n" + esc(text))
 
     def _user_text(self, user_id: int, text: str) -> None:
         row = self.s.active_buy(user_id)
