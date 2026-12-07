@@ -601,6 +601,21 @@ $("#adm-order-go").addEventListener("click", async () => {
     $("#adm-order-amount").value = ""; refresh();
   }
 });
+$("#adm-clear-db").addEventListener("click", () => {
+  openSheet({
+    title: "Очистить базу данных?",
+    lead: "Будут удалены история покупок и продаж, переводы, чеки, реферальные данные, настройки и прочие записи. Останутся только балансы пользователей и активные ордера. Занятые ордера вернутся в свободную очередь. Это действие нельзя отменить.",
+    ok: "Да, очистить базу",
+    no: "Отмена",
+    danger: true,
+    onOk: async () => {
+      await api("/api/admin/clear");
+      toast("База очищена. Балансы и активные ордера сохранены");
+      await refresh();
+      await loadAdmin();
+    },
+  });
+});
 $("#adm-bal-go").addEventListener("click", () => {
   const user = $("#adm-bal-user").value.trim(), amount = $("#adm-bal-amount").value.trim();
   const note = $("#adm-bal-note").value.trim();
