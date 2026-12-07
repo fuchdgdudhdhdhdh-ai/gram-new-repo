@@ -31,6 +31,20 @@ CREATE INDEX IF NOT EXISTS users_referrer ON users(referrer_id);
 
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
+CREATE TABLE IF NOT EXISTS support_topics (
+    user_id INTEGER PRIMARY KEY,
+    thread_id INTEGER NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS support_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    sender TEXT NOT NULL,
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS support_messages_user ON support_messages(user_id, id);
+
 CREATE TABLE IF NOT EXISTS rates (
     day     TEXT PRIMARY KEY,
     rate    INTEGER NOT NULL,
@@ -141,7 +155,7 @@ CREATE INDEX IF NOT EXISTS outbox_due ON outbox(status, id);
 """
 
 TABLES = ("users", "settings", "rates", "deposits", "ledger", "sells", "orders",
-          "buys", "declined", "admin_input", "outbox")
+          "buys", "declined", "admin_input", "outbox", "support_topics", "support_messages")
 
 
 class _Common:
