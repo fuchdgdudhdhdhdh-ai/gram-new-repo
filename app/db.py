@@ -174,7 +174,7 @@ class _Common:
             # данные пользователей очищаются.
             self.run(
                 "UPDATE users SET username = '', first_name = '', total_in = 0, "
-                "referrer_id = NULL, tickets = 0"
+                "referrer_id = NULL, tickets = 0, created_at = 0"
             )
 
 
