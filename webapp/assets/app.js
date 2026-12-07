@@ -336,6 +336,9 @@ function buyForm() {
       <span class="input-wrap"><input id="buy-amount" inputmode="decimal" autocomplete="off" placeholder="0"><span class="suffix">₽</span></span>
     </label>
     <p class="hint" id="buy-hint" aria-live="polite"></p>
+    <label class="field"><span class="field-label">Оплата</span>
+      <select id="buy-parts"><option value="1">Одним платежом</option><option value="2">В 2 платежа</option><option value="3">В 3 платежа</option></select>
+    </label>
     <button class="btn primary" data-act="buy-go" id="buy-go">Купить GRAM</button>
     <div class="notice plain">Подберём ордер и напишем в бот. Платить нужно только по реквизитам из ордера, а после оплаты обязательно прислать чек в формате PDF.</div>
     ${hist}`;
@@ -361,7 +364,7 @@ function buyActive(b) {
         ${dealRows(b)}
         <button class="btn ghost" data-act="cancel">Отменить заявку</button>`;
     case "await_payment":
-      return `<div class="deal-head"><p class="big">${fmtRub(b.order.amount)}<small>₽ к оплате</small></p></div>
+      return `<div class="deal-head"><p class="big">${fmtRub(Math.floor(b.order.amount / b.payment_parts) + (b.payment_part === b.payment_parts ? b.order.amount % b.payment_parts : 0))}<small>₽ к оплате · платёж ${b.payment_part} из ${b.payment_parts}</small></p></div>
         <div class="copy-box"><div class="copy-text"><span class="copy-label">Реквизиты</span>
           <span class="req-text">${esc(b.requisites)}</span></div>
           <button class="copy-btn" data-copy="req" aria-label="Скопировать реквизиты"><svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="3"/><path d="M15.5 8.5v-1a3 3 0 0 0-3-3h-5a3 3 0 0 0-3 3v5a3 3 0 0 0 3 3h1"/></svg></button></div>
@@ -455,12 +458,12 @@ $("#view-buy").addEventListener("click", (e) => {
       if (!f.ok) return updateBuyForm();
       openSheet({
         title: "Всё верно?",
-        rows: [["Сумма", fmtRub(f.kop) + " ₽"], ["Курс", fmtRub(S.buy_rate.rate) + " ₽"],
+        rows: [["Сумма", fmtRub(f.kop) + " ₽"], ["Платежей", $("#buy-parts").value], ["Курс", fmtRub(S.buy_rate.rate) + " ₽"],
                ["Получите", "около " + fmtGram(f.gram) + " GRAM"]],
         note: "Дальше подберём ордер. Когда он появится, придёт сообщение в бот.",
         ok: "Да, оставить заявку", no: "Изменить",
         onOk: async () => {
-          await api("/api/buy", { amount: plainRub(f.kop), rate: String(S.buy_rate.rate) });
+          await api("/api/buy", { amount: plainRub(f.kop), rate: String(S.buy_rate.rate), payment_parts: Number($("#buy-parts").value) });
           toast("Заявка принята. Ожидайте ордер");
           await refresh();
         },
