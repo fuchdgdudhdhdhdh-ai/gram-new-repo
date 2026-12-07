@@ -286,7 +286,7 @@ class BuyMixin(Base):
             self._move(buy_id, "await_payment", self.now() + self.config.pay_ttl, requisites=text)
             row = self.buy(buy_id)
             amount = self._payment_amount(row)
-            part_note = (f"Платёж {row['payment_part']} из {row['payment_parts']}.\\n" if row['payment_parts'] > 1 else "")
+            part_note = (f"Платёж {row['payment_part']} из {row['payment_parts']}.\n" if row['payment_parts'] > 1 else "")
             self.notify_user(
                 row["user_id"],
                 f"💳 <b>{part_note}Переведите ровно {fmt_rub(amount)} ₽</b>\n\n"
@@ -356,7 +356,7 @@ class BuyMixin(Base):
             caption = (f"🧾 <b>Чек по заявке №{buy_id}</b>\n{self._deal_line(row)}\n"
                        f"Клиент: {self.label(user_id)}")
             if status == 'await_payment':
-                caption += '\\n\\nЧек принят, ожидается следующий платёж.'
+                caption += '\n\nЧек принят, ожидается следующий платёж.'
             if status == "await_address":
                 caption += "\n\nАдрес для GRAM клиент пришлёт следующим шагом."
             for admin_id in self.config.admin_ids:
@@ -365,7 +365,7 @@ class BuyMixin(Base):
             if status == 'await_payment':
                 self.notify_user(
                     user_id,
-                    f"Чек за платёж {row['payment_part'] - 1} получили ✅\\n"
+                    f"Чек за платёж {row['payment_part'] - 1} получили ✅\n"
                     f"Теперь оплатите следующий платёж: <b>{fmt_rub(self._payment_amount(row))} ₽</b>. Реквизиты те же.",
                     tab='buy',
                 )
