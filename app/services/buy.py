@@ -51,13 +51,20 @@ class BuyMixin(Base):
         order = self.order(buy["order_id"])
         return order["amount"], order["rate"], gram_for_rub(order["amount"], order["rate"])
 
+    def _payment_amount(self, buy) -> int:
+        total, _, _ = self._deal(buy)
+        parts = max(1, int(buy['payment_parts'] or 1))
+        part = max(1, int(buy['payment_part'] or 1))
+        base, remainder = divmod(total, parts)
+        return base + (remainder if part == parts else 0)
+
     def _deal_line(self, buy) -> str:
         amount, rate, gram = self._deal(buy)
         return f"<b>{fmt_gram(gram)} GRAM</b> по {fmt_rub(rate)} ₽ = <b>{fmt_rub(amount)} ₽</b>"
 
     # ---------- заявка пользователя ----------
 
-    def create_buy(self, user_id: int, *, amount, rate) -> int:
+    def create_buy(self, user_id: int, *, amount, rate, payment_parts=1) -> int:
         with self.db.tx():
             current = self.buy_rate()
             if not current:
@@ -68,6 +75,12 @@ class BuyMixin(Base):
                 want = parse_rub(amount)
             except ValueError as e:
                 raise UserError(str(e)) from None
+            try:
+                payment_parts = int(payment_parts)
+            except (TypeError, ValueError):
+                raise UserError('Выберите 1, 2 или 3 платежа') from None
+            if payment_parts not in (1, 2, 3):
+                raise UserError('Выберите 1, 2 или 3 платежа')
             if want < self.config.min_buy:
                 raise UserError(f"Минимальная сумма — {fmt_rub(self.config.min_buy)} ₽")
             if want > self.config.max_buy:
@@ -76,9 +89,9 @@ class BuyMixin(Base):
                 raise UserError("У вас уже есть активная заявка")
             now = self.now()
             buy_id = self.db.run(
-                "INSERT INTO buys(user_id, want, status, created_at, changed_at) "
-                "VALUES (?, ?, 'waiting', ?, ?)",
-                user_id, want, now, now,
+                "INSERT INTO buys(user_id, want, status, payment_parts, payment_part, created_at, changed_at) "
+                "VALUES (?, ?, 'waiting', ?, 1, ?, ?)",
+                user_id, want, payment_parts, now, now,
             ).lastrowid
             self.notify_admins(
                 f"🛒 <b>Заявка на покупку №{buy_id}</b>: хочет купить на <b>{fmt_rub(want)} ₽</b>\n"
@@ -272,10 +285,11 @@ class BuyMixin(Base):
             self._need(buy_id, "await_requisites")
             self._move(buy_id, "await_payment", self.now() + self.config.pay_ttl, requisites=text)
             row = self.buy(buy_id)
-            amount, _, _ = self._deal(row)
+            amount = self._payment_amount(row)
+            part_note = (f"Платёж {row['payment_part']} из {row['payment_parts']}.\\n" if row['payment_parts'] > 1 else "")
             self.notify_user(
                 row["user_id"],
-                f"💳 <b>Переведите ровно {fmt_rub(amount)} ₽</b>\n\n"
+                f"💳 <b>{part_note}Переведите ровно {fmt_rub(amount)} ₽</b>\n\n"
                 f"<code>{esc(text)}</code>\n\n"
                 f"На оплату {self.config.pay_ttl // 60} мин. После перевода нажмите "
                 "«Я оплатил» в приложении и пришлите сюда PDF-чек.",
@@ -290,7 +304,7 @@ class BuyMixin(Base):
         with self.db.tx():
             row = self._need(buy_id, "await_payment", user_id=user_id)
             self._move(buy_id, "await_receipt")
-            amount, _, _ = self._deal(row)
+            amount = self._payment_amount(row)
             self.notify_user(
                 user_id,
                 "📎 Теперь пришлите сюда, в этот чат, <b>чек в PDF</b>.\n"
@@ -300,7 +314,7 @@ class BuyMixin(Base):
             )
             self.notify_admins(
                 f"Клиент нажал «Я оплатил» по заявке №{buy_id} "
-                f"({fmt_rub(amount)} ₽). Ждём PDF-чек.",
+                f"({fmt_rub(amount)} ₽, платёж {row['payment_part']} из {row['payment_parts']}). Ждём PDF-чек.",
                 kb_cancel_only(buy_id),
             )
 
@@ -326,8 +340,14 @@ class BuyMixin(Base):
                 raise UserError("Сейчас чек не нужен")
             buy_id = row["id"]
             if row["status"] in ("await_payment", "await_receipt"):
-                status = "review" if row["address"] else "await_address"
-                self._move(buy_id, status, receipt_file=file_id, receipt_uid=unique_id)
+                if row['payment_part'] < row['payment_parts']:
+                    next_part = row['payment_part'] + 1
+                    status = 'await_payment'
+                    self._move(buy_id, status, self.now() + self.config.pay_ttl,
+                               payment_part=next_part, receipt_file=file_id, receipt_uid=unique_id)
+                else:
+                    status = "review" if row["address"] else "await_address"
+                    self._move(buy_id, status, receipt_file=file_id, receipt_uid=unique_id)
             else:   # прислали ещё один файл
                 status = row["status"]
                 self.db.run("UPDATE buys SET receipt_file = ?, receipt_uid = ? WHERE id = ?",
@@ -335,19 +355,28 @@ class BuyMixin(Base):
             row = self.buy(buy_id)
             caption = (f"🧾 <b>Чек по заявке №{buy_id}</b>\n{self._deal_line(row)}\n"
                        f"Клиент: {self.label(user_id)}")
+            if status == 'await_payment':
+                caption += '\\n\\nЧек принят, ожидается следующий платёж.'
             if status == "await_address":
                 caption += "\n\nАдрес для GRAM клиент пришлёт следующим шагом."
             for admin_id in self.config.admin_ids:
                 self.send(admin_id, caption, kb_cancel_only(buy_id) if status != "review" else None,
                           method="sendDocument", document=file_id)
-            if status == "await_address":
+            if status == 'await_payment':
+                self.notify_user(
+                    user_id,
+                    f"Чек за платёж {row['payment_part'] - 1} получили ✅\\n"
+                    f"Теперь оплатите следующий платёж: <b>{fmt_rub(self._payment_amount(row))} ₽</b>. Реквизиты те же.",
+                    tab='buy',
+                )
+            elif status == "await_address":
                 self.notify_user(
                     user_id,
                     "Чек получили ✅\nТеперь пришлите <b>адрес кошелька</b>, куда отправить GRAM — "
                     "сообщением сюда или в приложении.",
                     "Ввести адрес", "buy",
                 )
-            else:
+            elif status != 'await_payment':
                 self.notify_user(user_id, "Чек получили ✅ Проверяем оплату.", tab="buy")
                 if row["status"] == "review":
                     self._notify_review(row)
