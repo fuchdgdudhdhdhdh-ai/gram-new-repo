@@ -180,7 +180,7 @@ class _Common:
                 if table not in ("users", "orders", "settings"):
                     self.run(f"DELETE FROM {table}")
             # Адрес и административные настройки сохраняются при очистке данных.
-            self.run("DELETE FROM settings WHERE key NOT IN ('deposit_address', 'min_buy', 'support_username')")
+            self.run("DELETE FROM settings WHERE key NOT IN ('deposit_address', 'min_buy', 'support_username', 'operators_sleep')")
             self.run(
                 "DELETE FROM orders WHERE status NOT IN ('open', 'offered', 'taken')"
             )

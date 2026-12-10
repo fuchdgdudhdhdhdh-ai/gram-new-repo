@@ -335,6 +335,9 @@ function buyForm() {
       return `<li><div class="row-main"><div class="row-title">${title}</div><div class="row-sub">${sub}</div></div>
         <div class="row-end"><span class="tag ${cls}">${label}</span></div></li>`;
     }).join("")}</ul></section>` : "";
+  if (S.cfg.operators_sleep) return `
+    <div class="notice plain">Все операторы бота спят. В данный момент купить GRAM не получится.</div>
+    ${hist}`;
   return `
     <div class="rate-hero">
       <p class="big"><span id="b-rate"></span><small>₽ за 1 GRAM</small></p>
@@ -411,13 +414,14 @@ function renderBuy() {
     lastBuySig = sig;
     view.innerHTML = b ? buyActive(b) : buyForm();
   }
-  if (!b) updateBuyForm();
+  if (!b && !S.cfg.operators_sleep) updateBuyForm();
   tickTimers();
 }
 
 function buyInput() {
   const el = $("#buy-amount");
   const out = { ok: false, bad: false, hint: "", kop: null };
+  if (S.cfg.operators_sleep) { out.hint = "Все операторы бота спят. В данный момент купить GRAM не получится."; out.bad = true; return out; }
   if (!S.buy_rate) { out.hint = "Курс ещё не установлен. Загляните чуть позже"; out.bad = true; return out; }
   if (!el.value.trim()) { out.hint = `От ${fmtRub(S.cfg.min_buy)} до ${fmtRub(S.cfg.max_buy)} ₽`; return out; }
   const p = parseDec(el.value, 2);
@@ -634,6 +638,8 @@ function setList(el, html) {
 async function loadAdmin() {
   try { A = await api("/api/admin/state"); } catch (e) { return; }
   const st = A.stats;
+  $("#adm-operators-state").textContent = A.operators_sleep ? "Сейчас закрыт: операторы спят." : "Сейчас открыт: операторы работают.";
+  $("#adm-operators-toggle").textContent = A.operators_sleep ? "Открыть бота" : "Закрыть бота (операторы спят)";
   $("#adm-stats").textContent =
     `Пользователей: ${st.users}. На балансах ${fmtGram(st.held)} GRAM. Выплат в очереди: ${st.sells_pending}. Покупок в работе: ${st.buys_active}.`;
   $("#adm-rate-note").textContent = A.buy_rate == null ? "Курс ещё ни разу не вводили, покупка закрыта."
@@ -682,6 +688,18 @@ async function loadAdmin() {
      <div class="row-form"><input inputmode="numeric" placeholder="Номер пользователя" data-dep-user="${d.id}">
      <button class="btn primary mini" data-adm="assign" data-id="${d.id}">Зачислить</button></div></li>`).join(""));
 }
+
+$("#adm-operators-toggle").addEventListener("click", () => {
+  if (!A) return;
+  const sleep = !A.operators_sleep;
+  openSheet({
+    title: sleep ? "Закрыть бота?" : "Открыть бота?",
+    lead: sleep ? "Покупка GRAM будет недоступна. Пополнение останется доступным, а заявки на продажу дождутся выплаты до открытия." : "Покупка снова станет доступна, а операторы смогут обрабатывать ожидающие выплаты и заявки.",
+    ok: sleep ? "Закрыть бота" : "Открыть бота",
+    danger: sleep,
+    onOk: async () => { await api("/api/admin/operators", { sleep }); toast(sleep ? "Бот закрыт" : "Бот открыт"); await loadAdmin(); await refresh(); },
+  });
+});
 
 async function adminCall(path, body, okText) {
   try { await api(path, body); toast(okText); await loadAdmin(); return true; }

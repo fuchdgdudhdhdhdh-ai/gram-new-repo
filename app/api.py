@@ -53,7 +53,7 @@ def build_state(s: Service, user_id: int) -> dict:
         "cfg": {
             "address": s.deposit_address(), "min_sell": str(cfg.min_sell),
             "min_buy": s.min_buy(), "max_buy": cfg.max_buy,
-            "support": s.support_username(), "pay_minutes": cfg.pay_ttl // 60,
+            "support": s.support_username(), "operators_sleep": s.operators_sleep(), "pay_minutes": cfg.pay_ttl // 60,
             "offer_minutes": cfg.offer_ttl // 60,
         },
         "sell_rate": s.sell_rate(),
@@ -81,6 +81,7 @@ def build_admin(s: Service) -> dict:
         "min_buy_saved": s.db.get("min_buy") is not None,
         "support_username": s.support_username(),
         "support_username_saved": s.db.get("support_username") is not None,
+        "operators_sleep": s.operators_sleep(),
         "buys": [{"id": r["id"], "user": r["user_id"], "name": (s.user(r["user_id"]) or {"first_name": ""})["first_name"],
                   "want": r["want"], "status": r["status"], "order_id": r["order_id"]}
                  for r in db.all("SELECT * FROM buys WHERE status NOT IN ('done','cancelled','rejected') ORDER BY id DESC LIMIT 100")],
@@ -221,6 +222,18 @@ def make_routes(s: Service, token: str, wake, telegram=None) -> list[Route]:
         s.reject_buy(uid, num(body, "id"), reason)
         return build_admin(s)
 
+    def admin_operators(uid, body):
+        sleep = body.get("sleep")
+        if not isinstance(sleep, bool):
+            raise UserError("Выберите, закрыть или открыть бота")
+        s.db.put("operators_sleep", "1" if sleep else "0")
+        if not sleep:
+            s.match()
+            s.notify_admins("🟢 Бот открыт: операторы снова работают. Заявки на покупку и выплаты доступны.")
+        else:
+            s.notify_admins("🌙 Бот закрыт: операторы спят. Покупка временно недоступна, заявки на вывод будут обработаны после открытия.")
+        return build_admin(s)
+
     def admin_settings(uid, body):
         from .money import parse_rub
         import re
@@ -263,6 +276,7 @@ def make_routes(s: Service, token: str, wake, telegram=None) -> list[Route]:
         route("/api/admin/address",
               lambda u, b: {"address": s.set_deposit_address(u, b.get("address"))}, True),
         route("/api/admin/settings", admin_settings, True),
+        route("/api/admin/operators", admin_operators, True),
         route("/api/admin/buy/cancel", admin_cancel_buy, True),
         route("/api/admin/clear", clear_database, True),
         route("/api/admin/rate", lambda u, b: s.set_buy_rate(u, b.get("rate")), True),

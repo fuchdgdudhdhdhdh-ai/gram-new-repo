@@ -135,6 +135,10 @@ class Base:
         raw = self.db.get("support_username")
         return raw if raw is not None else self.config.support_username
 
+    def operators_sleep(self) -> bool:
+        """Глобальный режим паузы операторов, сохраняемый в настройках БД."""
+        return self.db.get("operators_sleep", "0") == "1"
+
     # ---------- курсы ----------
 
     def sell_rate(self) -> int:
