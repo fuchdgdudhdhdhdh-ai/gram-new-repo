@@ -471,3 +471,53 @@ def test_sell_paid_without_attachment_stays_text_message(svc):
     assert any("Отправили" in message for message in texts(svc, user))
     assert not outbox(svc, user, "sendDocument")
     assert not outbox(svc, user, "sendPhoto")
+
+
+
+def test_support_admin_message_can_be_replied_to_from_bot(svc):
+    import asyncio
+    from app.bot import Bot
+
+    class FakeTelegram:
+        def __init__(self):
+            self.calls = []
+
+        async def call(self, method, params):
+            self.calls.append((method, params))
+            return {}
+
+    svc.config.support_forum_chat_id = -100123
+    new_user(svc, 88)
+    svc.db.run(
+        "INSERT INTO support_topics(user_id, thread_id, created_at) VALUES (?, ?, ?)",
+        88, 456, svc.now(),
+    )
+    telegram = FakeTelegram()
+    bot = Bot(svc, telegram)
+
+    asyncio.run(bot._support_admin_reply({
+        "from": {"id": ADMIN},
+        "message_thread_id": 456,
+        "text": "Подскажите, пожалуйста",
+    }))
+
+    sent = outbox(svc, 88)[-1]
+    assert sent["reply_markup"]["force_reply"] is True
+
+    asyncio.run(bot._message({
+        "chat": {"id": 88, "type": "private"},
+        "from": {"id": 88, "first_name": "U88"},
+        "text": "Спасибо, понял",
+        "reply_to_message": {"text": "💬 Поддержка:\\nПодскажите, пожалуйста"},
+    }))
+
+    assert telegram.calls == [("sendMessage", {
+        "chat_id": -100123, "message_thread_id": 456, "text": "Спасибо, понял",
+    })]
+    saved = svc.db.all(
+        "SELECT sender, text FROM support_messages WHERE user_id = ? ORDER BY id", 88
+    )
+    assert [(r["sender"], r["text"]) for r in saved] == [
+        ("admin", "Подскажите, пожалуйста"), ("user", "Спасибо, понял"),
+    ]
+    assert "отправлен" in texts(svc, 88)[-1].lower()
