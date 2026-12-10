@@ -66,6 +66,8 @@ class BuyMixin(Base):
 
     def create_buy(self, user_id: int, *, amount, rate, payment_parts=1) -> int:
         with self.db.tx():
+            if self.operators_sleep():
+                raise UserError("Все операторы бота спят. В данный момент купить GRAM не получится.")
             current = self.buy_rate()
             if not current:
                 raise UserError("Курс ещё не установлен. Загляните чуть позже")
@@ -201,6 +203,8 @@ class BuyMixin(Base):
 
     def match(self) -> None:
         """Раздаёт свободные ордера: по очереди, тем, чья сумма не меньше ордера."""
+        if self.operators_sleep():
+            return
         with self.db.tx():
             for order in self.db.all("SELECT * FROM orders WHERE status = 'open' ORDER BY id"):
                 row = self.db.one(
@@ -213,6 +217,8 @@ class BuyMixin(Base):
                     self._offer(order, row)
 
     def offer_manually(self, admin_id: int, order_id: int, buy_id: int) -> None:
+        if self.operators_sleep():
+            raise UserError("Операторы спят. Предложить ордер можно будет после открытия бота.")
         with self.db.tx():
             order = self.order(order_id)
             if not order or order["status"] != "open":
@@ -242,6 +248,8 @@ class BuyMixin(Base):
         )
 
     def accept_offer(self, user_id: int, buy_id: int, order_id: int) -> None:
+        if self.operators_sleep():
+            raise UserError("Все операторы бота спят. В данный момент купить GRAM не получится.")
         with self.db.tx():
             row = self._need(buy_id, "offered", user_id=user_id)
             if row["order_id"] != order_id:
