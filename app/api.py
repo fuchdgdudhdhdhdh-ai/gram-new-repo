@@ -52,8 +52,8 @@ def build_state(s: Service, user_id: int) -> dict:
         },
         "cfg": {
             "address": s.deposit_address(), "min_sell": str(cfg.min_sell),
-            "min_buy": cfg.min_buy, "max_buy": cfg.max_buy,
-            "support": cfg.support_username, "pay_minutes": cfg.pay_ttl // 60,
+            "min_buy": s.min_buy(), "max_buy": cfg.max_buy,
+            "support": s.support_username(), "pay_minutes": cfg.pay_ttl // 60,
             "offer_minutes": cfg.offer_ttl // 60,
         },
         "sell_rate": s.sell_rate(),
@@ -77,6 +77,13 @@ def build_admin(s: Service) -> dict:
         "today": s.today(),
         "deposit_address": s.deposit_address(),
         "deposit_address_saved": s.db.get("deposit_address") is not None,
+        "min_buy": s.min_buy(),
+        "min_buy_saved": s.db.get("min_buy") is not None,
+        "support_username": s.support_username(),
+        "support_username_saved": s.db.get("support_username") is not None,
+        "buys": [{"id": r["id"], "user": r["user_id"], "name": (s.user(r["user_id"]) or {"first_name": ""})["first_name"],
+                  "want": r["want"], "status": r["status"], "order_id": r["order_id"]}
+                 for r in db.all("SELECT * FROM buys WHERE status NOT IN ('done','cancelled','rejected') ORDER BY id DESC LIMIT 100")],
         "orders": [dict(r) for r in db.all(
             "SELECT id, amount, rate, status FROM orders "
             "WHERE status IN ('open','offered','taken') ORDER BY id DESC LIMIT 30")],
@@ -207,6 +214,36 @@ def make_routes(s: Service, token: str, wake, telegram=None) -> list[Route]:
     def admin_state(uid, body):
         return build_admin(s)
 
+    def admin_cancel_buy(uid, body):
+        reason = str(body.get("reason") or "").strip()
+        if not reason:
+            raise UserError("Укажите причину удаления заявки")
+        s.reject_buy(uid, num(body, "id"), reason)
+        return build_admin(s)
+
+    def admin_settings(uid, body):
+        from .money import parse_rub
+        import re
+        minimum = str(body.get("min_buy") or "").strip()
+        support = str(body.get("support_username") or "").strip().lstrip("@")
+        if minimum:
+            try:
+                amount = parse_rub(minimum)
+            except ValueError as e:
+                raise UserError(f"Минимальная сумма: {e}") from None
+            if amount <= 0:
+                raise UserError("Минимальная сумма должна быть больше нуля")
+            s.db.put("min_buy", amount)
+        else:
+            s.db.run("DELETE FROM settings WHERE key = 'min_buy'")
+        if support:
+            if not re.fullmatch(r"[A-Za-z0-9_]{5,32}", support):
+                raise UserError("Username поддержки должен содержать 5–32 латинских символа, цифры или _")
+            s.db.put("support_username", support)
+        else:
+            s.db.run("DELETE FROM settings WHERE key = 'support_username'")
+        return build_admin(s)
+
     def clear_database(uid, body):
         s.db.clear_except_balances_and_active_orders()
         return build_admin(s)
@@ -219,12 +256,14 @@ def make_routes(s: Service, token: str, wake, telegram=None) -> list[Route]:
         route("/api/buy", buy),
         route("/api/buy/cancel", lambda u, b: s.cancel_buy(u, num(b, "id"))),
         route("/api/buy/accept", lambda u, b: s.accept_offer(u, num(b, "id"), num(b, "order"))),
-        route("/api/buy/decline", lambda u, b: s.decline_offer(u, num(b, "id"), num(b, "order"))),
+        route("/api/buy/decline", lambda u, b: s.decline_offer(u, num(b, "id"), num(b, "order"), bool(b.get("remove_buy", False)))),
         route("/api/buy/paid", lambda u, b: s.mark_paid(u, num(b, "id"))),
         route("/api/buy/address", lambda u, b: s.set_address(u, num(b, "id"), b.get("address"))),
         route("/api/admin/state", admin_state, True),
         route("/api/admin/address",
               lambda u, b: {"address": s.set_deposit_address(u, b.get("address"))}, True),
+        route("/api/admin/settings", admin_settings, True),
+        route("/api/admin/buy/cancel", admin_cancel_buy, True),
         route("/api/admin/clear", clear_database, True),
         route("/api/admin/rate", lambda u, b: s.set_buy_rate(u, b.get("rate")), True),
         route("/api/admin/sellrate", lambda u, b: s.set_sell_rate(u, b.get("rate")), True),

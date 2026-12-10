@@ -421,3 +421,23 @@ def test_resend_pending_restores_lost_cards(svc):
     assert any("Продажа" in t for t in sent) and any("проверьте оплату" in t for t in sent)
     markups = [m.get("reply_markup") for m in outbox(svc, ADMIN)]
     assert all(markups)
+
+
+def test_declining_offer_can_keep_buy_request_active(svc):
+    buy_id = start_buy(svc, 41)
+    svc.add_order(ADMIN, "5000", "95")
+    order_id = svc.buy(buy_id)["order_id"]
+    svc.decline_offer(41, buy_id, order_id, remove_buy=False)
+    assert svc.buy(buy_id)["status"] == "waiting"
+    assert svc.order(order_id)["status"] == "open"
+    assert svc.db.one("SELECT 1 FROM declined WHERE user_id = ? AND order_id = ?", 41, order_id)
+
+
+def test_declining_offer_can_also_remove_buy_request(svc):
+    buy_id = start_buy(svc, 42)
+    svc.add_order(ADMIN, "5000", "95")
+    order_id = svc.buy(buy_id)["order_id"]
+    svc.decline_offer(42, buy_id, order_id, remove_buy=True)
+    assert svc.buy(buy_id)["status"] == "cancelled"
+    assert svc.order(order_id)["status"] == "open"
+    assert "удалил заявку" in svc.buy(buy_id)["reason"]

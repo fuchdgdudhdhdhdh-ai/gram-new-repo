@@ -122,8 +122,18 @@ class Base:
     # ---------- адрес для пополнения ----------
 
     def deposit_address(self) -> str:
-        """Адрес из вкладки «Админ» (лежит в базе) важнее переменной DEPOSIT_ADDRESS."""
+        """Адрес из админки важнее переменной окружения."""
         return self.db.get("deposit_address") or self.config.deposit_address
+
+    def min_buy(self) -> int:
+        """Минимум из админки; если не задан — значение Render."""
+        raw = self.db.get("min_buy")
+        return int(raw) if raw else self.config.min_buy
+
+    def support_username(self) -> str:
+        """Username поддержки из админки; иначе значение Render."""
+        raw = self.db.get("support_username")
+        return raw if raw is not None else self.config.support_username
 
     # ---------- курсы ----------
 
