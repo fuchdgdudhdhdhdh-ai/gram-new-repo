@@ -10,7 +10,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from app.auth import AuthError, validate_init_data
-from app.deposits import poll_once
+from app.deposits import OLD_WALLET_GRACE, poll_old, poll_once
 from app.main import create_app
 from app.money import NANO
 from app.ton import comment_from_boc, normalize_address, parse_incoming
@@ -265,3 +265,58 @@ def test_receipt_must_be_pdf(client):
     assert any("не настоящий PDF" in t for t in texts(svc, 5))
     client.post(f"/tg/{svc.config.webhook_secret}", json=doc("good", n=12), headers=hdr)
     assert svc.buy(bid)["status"] == "await_address"
+
+
+# ---------- адрес для пополнения ----------
+
+def test_admin_address_overrides_env_and_survives_clear(client):
+    env, new = client.svc.config.deposit_address, make_address(7)
+    assert post(client, "/api/admin/address", user=5, body={"address": new}).status_code == 403
+    bad = post(client, "/api/admin/address", user=ADMIN, body={"address": "abc"})
+    assert bad.status_code == 400
+    assert post(client, "/api/state", user=5).json()["cfg"]["address"] == env
+
+    assert post(client, "/api/admin/address", user=ADMIN, body={"address": new}).status_code == 200
+    assert post(client, "/api/state", user=5).json()["cfg"]["address"] == new
+    assert post(client, "/api/admin/clear", user=ADMIN).status_code == 200
+    admin = post(client, "/api/admin/state", user=ADMIN).json()
+    assert admin["deposit_address"] == new and admin["deposit_address_saved"]
+
+    # новое приложение на той же базе (перезапуск) берёт адрес из базы, а не из env
+    again = create_app(client.svc.config, background=False)
+    assert again.state.service.deposit_address() == new
+
+
+def test_switching_wallet_keeps_earlier_transfers(svc, clock):
+    svc.touch_user({"id": 42, "first_name": "A"})
+    old, new = svc.deposit_address(), make_address(7)
+    asyncio.run(poll_once(svc, lambda **kw: []))
+    before = tx(10, now=clock.t)
+    svc.set_deposit_address(ADMIN, new)
+    clock.advance(60)
+    after = tx(11, now=clock.t)
+    seen = []
+
+    def fetch(address, **kw):
+        seen.append(address)
+        return [before, after]
+
+    assert asyncio.run(poll_old(svc, fetch)) == 1           # только отправленный до смены
+    assert seen == [old] and svc.user(42)["balance"] == 2 * NANO
+    assert svc.db.get("deposit_old") != "[]"                # ещё досматриваем
+    clock.advance(OLD_WALLET_GRACE)
+    asyncio.run(poll_old(svc, fetch))
+    assert svc.db.get("deposit_old") == "[]"
+    assert svc.user(42)["balance"] == 2 * NANO
+    assert svc.db.get("deposit_lt") is None                 # новый кошелёк с чистого курсора
+
+
+def test_address_changed_during_request(svc):
+    svc.touch_user({"id": 42, "first_name": "A"})
+
+    def fetch(**kw):
+        svc.db.put("deposit_address", make_address(7))
+        return [tx(10)]
+
+    assert asyncio.run(poll_once(svc, fetch)) == 0
+    assert svc.db.get("deposit_lt") is None

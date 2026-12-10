@@ -387,7 +387,7 @@ class BuyMixin(Base):
         address = str(raw or "").strip()
         try:
             normalize_address(address)
-            if normalize_address(address) == normalize_address(self.config.deposit_address):
+            if normalize_address(address) == normalize_address(self.deposit_address()):
                 raise UserError("Это наш адрес для пополнений. Нужен адрес вашего кошелька")
         except ValueError as e:
             raise UserError(str(e)) from None

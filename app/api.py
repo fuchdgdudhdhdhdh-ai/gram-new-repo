@@ -51,7 +51,7 @@ def build_state(s: Service, user_id: int) -> dict:
             "tickets": me["tickets"], "admin": s.is_admin(user_id),
         },
         "cfg": {
-            "address": cfg.deposit_address, "min_sell": str(cfg.min_sell),
+            "address": s.deposit_address(), "min_sell": str(cfg.min_sell),
             "min_buy": cfg.min_buy, "max_buy": cfg.max_buy,
             "support": cfg.support_username, "pay_minutes": cfg.pay_ttl // 60,
             "offer_minutes": cfg.offer_ttl // 60,
@@ -75,6 +75,8 @@ def build_admin(s: Service) -> dict:
         "buy_rate": rate["rate"] if rate else None,
         "buy_rate_day": rate["day"] if rate else None,
         "today": s.today(),
+        "deposit_address": s.deposit_address(),
+        "deposit_address_saved": s.db.get("deposit_address") is not None,
         "orders": [dict(r) for r in db.all(
             "SELECT id, amount, rate, status FROM orders "
             "WHERE status IN ('open','offered','taken') ORDER BY id DESC LIMIT 30")],
@@ -221,6 +223,8 @@ def make_routes(s: Service, token: str, wake, telegram=None) -> list[Route]:
         route("/api/buy/paid", lambda u, b: s.mark_paid(u, num(b, "id"))),
         route("/api/buy/address", lambda u, b: s.set_address(u, num(b, "id"), b.get("address"))),
         route("/api/admin/state", admin_state, True),
+        route("/api/admin/address",
+              lambda u, b: {"address": s.set_deposit_address(u, b.get("address"))}, True),
         route("/api/admin/clear", clear_database, True),
         route("/api/admin/rate", lambda u, b: s.set_buy_rate(u, b.get("rate")), True),
         route("/api/admin/sellrate", lambda u, b: s.set_sell_rate(u, b.get("rate")), True),

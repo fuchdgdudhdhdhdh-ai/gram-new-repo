@@ -621,6 +621,10 @@ async function loadAdmin() {
     : A.buy_rate_day === A.today ? `Сегодня действует ${fmtRub(A.buy_rate)} ₽.`
     : `Сегодня курс ещё не введён, действует прошлый: ${fmtRub(A.buy_rate)} ₽.`;
   $("#adm-sell-now").textContent = fmtRub(S.sell_rate);
+  $("#adm-address-now").textContent = A.deposit_address;
+  $("#adm-address-source").textContent = A.deposit_address_saved
+    ? "Сохранён здесь, в админке. Переменная DEPOSIT_ADDRESS на Render не используется."
+    : "Взят из переменной DEPOSIT_ADDRESS на Render.";
   if (!$("#adm-order-rate").value && A.buy_rate != null && document.activeElement.id !== "adm-order-rate")
     $("#adm-order-rate").value = plainRub(A.buy_rate);
 
@@ -659,6 +663,23 @@ $("#adm-order-go").addEventListener("click", async () => {
   if (await adminCall("/api/admin/order", { amount: $("#adm-order-amount").value, rate: $("#adm-order-rate").value }, "Ордер добавлен")) {
     $("#adm-order-amount").value = ""; refresh();
   }
+});
+$("#adm-address-go").addEventListener("click", () => {
+  const address = $("#adm-address").value.trim();
+  if (address.length < 10) return toast("Вставьте адрес кошелька целиком", true);
+  openSheet({
+    title: "Сменить адрес для пополнения?",
+    lead: "Клиенты сразу увидят новый адрес. Переводы, отправленные на старый после смены, не зачислятся автоматически.",
+    rows: [["Новый адрес", address]],
+    ok: "Сохранить",
+    onOk: async () => {
+      await api("/api/admin/address", { address });
+      $("#adm-address").value = "";
+      toast("Адрес сохранён");
+      await loadAdmin();
+      await refresh();
+    },
+  });
 });
 $("#adm-clear-db").addEventListener("click", () => {
   openSheet({

@@ -1,8 +1,10 @@
 """Пополнения и ручные изменения балансов."""
 from __future__ import annotations
 
+import json
+
 from ..money import fmt_gram, parse_gram
-from ..ton import Incoming
+from ..ton import Incoming, normalize_address
 from ..ui import esc
 from .base import Base, UserError
 
@@ -25,6 +27,39 @@ class WalletMixin(Base):
             user_id, amount, kind, ref_id, note, self.now(),
         )
         return self.user(user_id)["balance"]
+
+    def set_deposit_address(self, admin_id: int, raw) -> str:
+        address = str(raw or "").strip()
+        try:
+            new = normalize_address(address)
+        except ValueError as e:
+            raise UserError(str(e)) from None
+        with self.db.tx():
+            old = self.deposit_address()
+            self.db.put("deposit_address", address)
+            if normalize_address(old) != new:
+                self._switch_wallet(old)
+                self.notify_admins(
+                    "⚠️ Адрес для пополнения изменён.\n"
+                    f"Был: <code>{esc(old)}</code>\n"
+                    f"Стал: <code>{esc(address)}</code>\n"
+                    f"Изменил: {self.label(admin_id)}"
+                )
+        return address
+
+    def _switch_wallet(self, old: str) -> None:
+        """У каждого кошелька своя история, поэтому проверку нового начинаем с этого
+        момента. Старый ещё досматриваем: переводы, отправленные до смены, не теряются."""
+        started = self.db.get("deposit_started")
+        if started is None:                  # пополнения ещё ни разу не проверялись
+            return
+        lt = self.db.get("deposit_lt")
+        queue = json.loads(self.db.get("deposit_old") or "[]")
+        queue.append({"address": old, "started": int(started),
+                      "lt": int(lt) if lt is not None else None, "until": self.now()})
+        self.db.put("deposit_old", json.dumps(queue))
+        self.db.put("deposit_started", self.now())
+        self.db.run("DELETE FROM settings WHERE key = ?", "deposit_lt")
 
     def add_deposit(self, tx: Incoming) -> bool:
         """Учитывает перевод ровно один раз (по хешу транзакции)."""

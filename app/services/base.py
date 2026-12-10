@@ -119,6 +119,12 @@ class Base:
             return f"https://t.me/{self.bot_username}/{short}?startapp=ref_{user_id}"
         return f"https://t.me/{self.bot_username}?start=ref_{user_id}"
 
+    # ---------- адрес для пополнения ----------
+
+    def deposit_address(self) -> str:
+        """Адрес из вкладки «Админ» (лежит в базе) важнее переменной DEPOSIT_ADDRESS."""
+        return self.db.get("deposit_address") or self.config.deposit_address
+
     # ---------- курсы ----------
 
     def sell_rate(self) -> int:

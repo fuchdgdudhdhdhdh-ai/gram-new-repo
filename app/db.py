@@ -177,8 +177,10 @@ class _Common:
         """Удалить операционные данные, сохранив балансы и действующие ордера."""
         with self.tx():
             for table in TABLES:
-                if table not in ("users", "orders"):
+                if table not in ("users", "orders", "settings"):
                     self.run(f"DELETE FROM {table}")
+            # адрес для пополнения сохраняется навсегда, остальные настройки стираются
+            self.run("DELETE FROM settings WHERE key <> 'deposit_address'")
             self.run(
                 "DELETE FROM orders WHERE status NOT IN ('open', 'offered', 'taken')"
             )
