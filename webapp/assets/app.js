@@ -644,8 +644,10 @@ async function loadAdmin() {
   $("#adm-address-source").textContent = A.deposit_address_saved
     ? "Сохранён здесь, в админке. Переменная DEPOSIT_ADDRESS на Render не используется."
     : "Взят из переменной DEPOSIT_ADDRESS на Render.";
-  $("#adm-min-buy").value = A.min_buy_saved ? plainRub(A.min_buy) : "";
-  $("#adm-support").value = A.support_username_saved ? A.support_username : "";
+  if (document.activeElement.id !== "adm-min-buy")
+    $("#adm-min-buy").value = A.min_buy_saved ? plainRub(A.min_buy) : "";
+  if (document.activeElement.id !== "adm-support")
+    $("#adm-support").value = A.support_username_saved ? A.support_username : "";
   $("#adm-settings-source").textContent =
     "Минимум: " + (A.min_buy_saved ? "значение из админки" : "Render") +
     "; поддержка: " + (A.support_username_saved ? "значение из админки" : "Render") + ".";
