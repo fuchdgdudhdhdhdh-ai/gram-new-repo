@@ -229,9 +229,6 @@ def make_routes(s: Service, token: str, wake, telegram=None) -> list[Route]:
         s.db.put("operators_sleep", "1" if sleep else "0")
         if not sleep:
             s.match()
-            s.notify_admins("🟢 Бот открыт: операторы снова работают. Заявки на покупку и выплаты доступны.")
-        else:
-            s.notify_admins("🌙 Бот закрыт: операторы спят. Покупка временно недоступна, заявки на вывод будут обработаны после открытия.")
         return build_admin(s)
 
     def admin_settings(uid, body):

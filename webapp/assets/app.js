@@ -697,7 +697,7 @@ $("#adm-operators-toggle").addEventListener("click", () => {
     lead: sleep ? "Покупка GRAM будет недоступна. Пополнение останется доступным, а заявки на продажу дождутся выплаты до открытия." : "Покупка снова станет доступна, а операторы смогут обрабатывать ожидающие выплаты и заявки.",
     ok: sleep ? "Закрыть бота" : "Открыть бота",
     danger: sleep,
-    onOk: async () => { await api("/api/admin/operators", { sleep }); toast(sleep ? "Бот закрыт" : "Бот открыт"); await loadAdmin(); await refresh(); },
+    onOk: async () => { await api("/api/admin/operators", { sleep }); await loadAdmin(); await refresh(); },
   });
 });
 

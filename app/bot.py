@@ -110,9 +110,32 @@ class Bot:
         user_id = int(topic["user_id"])
         self.s.db.run("INSERT INTO support_messages(user_id, sender, text, created_at) VALUES (?, 'admin', ?, ?)",
                       user_id, text, self.s.now())
-        self.reply(user_id, "💬 <b>Поддержка:</b>\n" + esc(text))
+        self.reply(user_id, "💬 <b>Поддержка:</b>\n" + esc(text),
+                    keyboard([btn("Ответить", "u:support_reply:0")]))
 
     async def _user_text(self, user_id: int, text: str) -> None:
+        if self.s.db.get(f"support_reply:{user_id}") == "1":
+            if not text or text.startswith("/"):
+                self.reply(user_id, "Отправьте текстовое сообщение для техподдержки.")
+                return
+            topic = self.s.db.one("SELECT thread_id FROM support_topics WHERE user_id = ?", user_id)
+            if not topic or not self.s.config.support_forum_chat_id:
+                self.s.db.run("DELETE FROM settings WHERE key = ?", f"support_reply:{user_id}")
+                raise UserError("Не удалось найти диалог с техподдержкой. Откройте раздел поддержки в приложении.")
+            await self.tg.call("sendMessage", {
+                "chat_id": self.s.config.support_forum_chat_id,
+                "message_thread_id": int(topic["thread_id"]),
+                "text": "👤 <b>Ответ клиента из бота</b>\n\n" + esc(text[:4000]),
+                "parse_mode": "HTML",
+            })
+            self.s.db.run("DELETE FROM settings WHERE key = ?", f"support_reply:{user_id}")
+            self.s.db.run(
+                "INSERT INTO support_messages(user_id, sender, text, created_at) VALUES (?, 'user', ?, ?)",
+                user_id, text[:4000], self.s.now(),
+            )
+            self.reply(user_id, "Сообщение отправлено техподдержке.",
+                       keyboard([btn("Ещё одно сообщение", "u:support_reply:0")]))
+            return
         row = self.s.active_buy(user_id)
         if row and text and not text.startswith("/"):
             if row["status"] == "await_address":
@@ -127,21 +150,6 @@ class Bot:
                 return
             if row["status"] == "await_receipt":
                 self.reply(user_id, "Сейчас нужен чек: прикрепите <b>PDF-файл</b> 📎")
-                return
-        if text and not text.startswith("/"):
-            topic = self.s.db.one("SELECT thread_id FROM support_topics WHERE user_id = ?", user_id)
-            if topic and self.s.config.support_forum_chat_id:
-                message = "👤 <b>Ответ клиента из бота</b>\n\n" + esc(text[:4000])
-                await self.tg.call("sendMessage", {
-                    "chat_id": self.s.config.support_forum_chat_id,
-                    "message_thread_id": int(topic["thread_id"]),
-                    "text": message, "parse_mode": "HTML",
-                })
-                self.s.db.run(
-                    "INSERT INTO support_messages(user_id, sender, text, created_at) VALUES (?, 'user', ?, ?)",
-                    user_id, text[:4000], self.s.now(),
-                )
-                self.reply(user_id, "Сообщение отправлено в поддержку. Ответ придёт сюда же.")
                 return
         self.reply(user_id, "Все действия — в приложении 👇",
                    keyboard(app_button(self.url)))
@@ -370,6 +378,10 @@ class Bot:
         await self._answer(query["id"], note or "")
 
     async def _user_button(self, query, user_id: int, action: str, buy_id: int) -> str:
+        if action == "support_reply":
+            self.s.db.put(f"support_reply:{user_id}", "1")
+            self.reply(user_id, "Напишите сообщение для техподдержки.")
+            return "Жду сообщение"
         row = self.s.active_buy(user_id)
         if not row or row["id"] != buy_id or row["status"] != "await_address":
             await self._keyboard(query, None)
