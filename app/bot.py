@@ -151,21 +151,6 @@ class Bot:
             if row["status"] == "await_receipt":
                 self.reply(user_id, "Сейчас нужен чек: прикрепите <b>PDF-файл</b> 📎")
                 return
-        if text and not text.startswith("/"):
-            topic = self.s.db.one("SELECT thread_id FROM support_topics WHERE user_id = ?", user_id)
-            if topic and self.s.config.support_forum_chat_id:
-                message = "👤 <b>Ответ клиента из бота</b>\n\n" + esc(text[:4000])
-                await self.tg.call("sendMessage", {
-                    "chat_id": self.s.config.support_forum_chat_id,
-                    "message_thread_id": int(topic["thread_id"]),
-                    "text": message, "parse_mode": "HTML",
-                })
-                self.s.db.run(
-                    "INSERT INTO support_messages(user_id, sender, text, created_at) VALUES (?, 'user', ?, ?)",
-                    user_id, text[:4000], self.s.now(),
-                )
-                self.reply(user_id, "Сообщение отправлено в поддержку. Ответ придёт сюда же.")
-                return
         self.reply(user_id, "Все действия — в приложении 👇",
                    keyboard(app_button(self.url)))
 
