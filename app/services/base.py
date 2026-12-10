@@ -46,7 +46,7 @@ class Base:
             payload["link_preview_options"] = {"is_disabled": True}
         else:
             payload["caption"] = text
-        if markup and markup.get("inline_keyboard"):
+        if markup:
             payload["reply_markup"] = markup
         self.db.run(
             "INSERT INTO outbox(chat_id, method, payload, created_at) VALUES (?, ?, ?, ?)",
