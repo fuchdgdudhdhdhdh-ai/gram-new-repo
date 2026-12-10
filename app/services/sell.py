@@ -75,11 +75,13 @@ class SellMixin(WalletMixin):
             ).lastrowid
             self._change_balance(user_id, -nano, "sell", sell_id)
             self.notify_admins(self._sell_card(sell_id), kb_sell(sell_id))
+            sleep_note = ("\n\nВсе операторы бота спят. Вывод средств будет произведён, "
+                          "когда бот откроется.") if self.operators_sleep() else ""
             self.notify_user(
                 user_id,
                 f"🧾 Заявка на продажу №{sell_id} принята.\n"
                 f"{fmt_gram(nano, 9)} GRAM за <b>{fmt_rub(payout)} ₽</b>.\n"
-                "Мы сообщим, как только отправим деньги.",
+                "Мы сообщим, как только отправим деньги." + sleep_note,
                 tab="sell",
             )
         return sell_id
@@ -111,6 +113,8 @@ class SellMixin(WalletMixin):
             raise UserError("Неизвестный тип подтверждения перевода")
         if bool(attachment_type) != bool(file_id):
             raise UserError("Не удалось получить файл. Попробуйте ещё раз")
+        if self.operators_sleep():
+            raise UserError("Операторы спят. Выплаты будут доступны после открытия бота.")
         with self.db.tx():
             s = self._close_sell(sell_id, admin_id, "paid")
             message = (
@@ -134,6 +138,8 @@ class SellMixin(WalletMixin):
             )
 
     def sell_reject(self, admin_id: int, sell_id: int, reason: str = "") -> None:
+        if self.operators_sleep():
+            raise UserError("Операторы спят. Обрабатывать заявки можно будет после открытия бота.")
         reason = (reason or "").strip()[:300]
         with self.db.tx():
             s = self._close_sell(sell_id, admin_id, "rejected", reason)
