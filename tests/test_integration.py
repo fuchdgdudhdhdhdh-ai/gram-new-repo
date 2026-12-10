@@ -320,3 +320,42 @@ def test_address_changed_during_request(svc):
 
     assert asyncio.run(poll_once(svc, fetch)) == 0
     assert svc.db.get("deposit_lt") is None
+
+
+def test_admin_settings_override_render_and_can_fall_back(client):
+    client.svc.config.min_buy = 30000
+    client.svc.config.support_username = "render_help"
+    before = post(client, "/api/state", user=5).json()["cfg"]
+    assert before["min_buy"] == 30000 and before["support"] == "render_help"
+
+    saved = post(client, "/api/admin/settings", user=ADMIN,
+                 body={"min_buy": "700", "support_username": "admin_help"})
+    assert saved.status_code == 200
+    cfg = post(client, "/api/state", user=5).json()["cfg"]
+    assert cfg["min_buy"] == 70000 and cfg["support"] == "admin_help"
+
+    fallback = post(client, "/api/admin/settings", user=ADMIN,
+                    body={"min_buy": "", "support_username": ""})
+    assert fallback.status_code == 200
+    cfg = post(client, "/api/state", user=5).json()["cfg"]
+    assert cfg["min_buy"] == 30000 and cfg["support"] == "render_help"
+
+
+def test_admin_can_close_user_buy_with_reason(client):
+    post(client, "/api/state", user=5)
+    client.svc.set_buy_rate(ADMIN, "95")
+    created = post(client, "/api/buy", user=5, body={"amount": "5000", "rate": "9500"})
+    assert created.status_code == 200
+    state = post(client, "/api/state", user=5).json()
+    bid = state["buy"]["id"]
+
+    denied = post(client, "/api/admin/buy/cancel", user=5,
+                  body={"id": bid, "reason": "Проверка"})
+    assert denied.status_code == 403
+    missing_reason = post(client, "/api/admin/buy/cancel", user=ADMIN, body={"id": bid})
+    assert missing_reason.status_code == 400
+    closed = post(client, "/api/admin/buy/cancel", user=ADMIN,
+                  body={"id": bid, "reason": "Нарушение правил"})
+    assert closed.status_code == 200
+    assert client.svc.buy(bid)["status"] == "rejected"
+    assert "Нарушение правил" in client.svc.buy(bid)["reason"]

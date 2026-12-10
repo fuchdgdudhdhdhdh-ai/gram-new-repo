@@ -68,7 +68,7 @@ function toast(text, bad = false) {
   haptic(bad ? "error" : "success");
 }
 
-function openSheet({ title, lead, rows = [], note, ok, no = "Назад", danger = false, onOk }) {
+function openSheet({ title, lead, rows = [], note, ok, no = "Назад", danger = false, onOk, onNo }) {
   $("#sheet-title").textContent = title;
   const leadEl = $("#sheet-lead");
   leadEl.hidden = !lead; leadEl.textContent = lead || "";
@@ -85,7 +85,14 @@ function openSheet({ title, lead, rows = [], note, ok, no = "Назад", danger
     try { await onOk(); closeSheet(); }
     catch (e) { toast(e.message, true); okBtn.disabled = false; }
   };
-  $("#sheet-no").textContent = no;
+  const noBtn = $("#sheet-no");
+  noBtn.textContent = no;
+  noBtn.onclick = onNo ? async (e) => {
+    e.preventDefault();
+    try { noBtn.disabled = true; await onNo(); closeSheet(); }
+    catch (err) { toast(err.message, true); }
+    finally { noBtn.disabled = false; }
+  } : () => closeSheet();
   $("#sheet").hidden = false;
   okBtn.focus({ preventScroll: true });
 }
@@ -479,9 +486,21 @@ $("#view-buy").addEventListener("click", (e) => {
       break;
     case "decline":
       openSheet({
-        title: "Отклонить ордер?", lead: "Этот ордер вам больше не покажем. Заявка останется в очереди.",
-        ok: "Отклонить", no: "Назад", danger: true,
-        onOk: async () => { await api("/api/buy/decline", { id: b.id, order: b.order.id }); await refresh(); },
+        title: "Отклонить предложенный ордер?",
+        lead: "Выберите, что сделать с вашей заявкой. В любом случае этот ордер больше не будет вам предложен.",
+        ok: "Отклонить и удалить заявку",
+        no: "Только отклонить ордер",
+        danger: true,
+        onOk: async () => {
+          await api("/api/buy/decline", { id: b.id, order: b.order.id, remove_buy: true });
+          toast("Ордер отклонён, заявка удалена");
+          await refresh();
+        },
+        onNo: async () => {
+          await api("/api/buy/decline", { id: b.id, order: b.order.id, remove_buy: false });
+          toast("Ордер отклонён. Заявка остаётся активной");
+          await refresh();
+        },
       });
       break;
     case "paid":
@@ -625,10 +644,23 @@ async function loadAdmin() {
   $("#adm-address-source").textContent = A.deposit_address_saved
     ? "Сохранён здесь, в админке. Переменная DEPOSIT_ADDRESS на Render не используется."
     : "Взят из переменной DEPOSIT_ADDRESS на Render.";
+  $("#adm-min-buy").value = A.min_buy_saved ? plainRub(A.min_buy) : "";
+  $("#adm-support").value = A.support_username_saved ? A.support_username : "";
+  $("#adm-settings-source").textContent =
+    "Минимум: " + (A.min_buy_saved ? "значение из админки" : "Render") +
+    "; поддержка: " + (A.support_username_saved ? "значение из админки" : "Render") + ".";
   if (!$("#adm-order-rate").value && A.buy_rate != null && document.activeElement.id !== "adm-order-rate")
     $("#adm-order-rate").value = plainRub(A.buy_rate);
 
   $("#adm-wait-block").hidden = A.waiting.length === 0;
+  setList($("#adm-buys"), A.buys.length ? A.buys.map((b) => {
+    const status = STATUS_BUY[b.status] || [b.status, ""];
+    return '<li class="col"><div class="row-main">' +
+      '<div class="row-title">Заявка №' + b.id + ': ' + esc(b.name || "без имени") + ' (ID ' + b.user + ')</div>' +
+      '<div class="row-sub">' + fmtRub(b.want) + ' ₽ · ' + status[0] + (b.order_id ? ' · ордер №' + b.order_id : '') + '</div>' +
+      '</div><div class="row-form"><input data-buy-reason="' + b.id + '" maxlength="300" placeholder="Причина закрытия" autocomplete="off">' +
+      '<button class="btn danger mini" data-adm="del-buy" data-id="' + b.id + '">Удалить заявку</button></div></li>';
+  }).join("") : '<li><div class="row-sub">Активных заявок нет</div></li>');
   setList($("#adm-wait"), A.waiting.map((w) =>
     `<li><div class="row-main"><div class="row-title">Заявка №${w.id}, ${esc(w.name || "без имени")}</div>
      <div class="row-sub">хочет купить на ${fmtRub(w.want)} ₽</div></div></li>`).join(""));
@@ -653,6 +685,14 @@ async function adminCall(path, body, okText) {
   try { await api(path, body); toast(okText); await loadAdmin(); return true; }
   catch (e) { toast(e.message, true); return false; }
 }
+$("#adm-settings-go").addEventListener("click", async () => {
+  const min_buy = $("#adm-min-buy").value.trim();
+  const support_username = $("#adm-support").value.trim().replace(/^@/, "");
+  const parsedMin = parseDec(min_buy, 2);
+  if (min_buy && (parsedMin.err || parsedMin.v <= 0n)) return toast("Проверьте минимальную сумму", true);
+  if (support_username && !/^[A-Za-z0-9_]{5,32}$/.test(support_username)) return toast("Проверьте username поддержки", true);
+  if (await adminCall("/api/admin/settings", { min_buy, support_username }, "Настройки сохранены")) await refresh();
+});
 $("#adm-rate-go").addEventListener("click", async () => {
   if (await adminCall("/api/admin/rate", { rate: $("#adm-rate").value }, "Курс покупки сохранён")) { $("#adm-rate").value = ""; refresh(); }
 });
@@ -714,6 +754,22 @@ $("#view-admin").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-adm]");
   if (!b) return;
   if (b.dataset.adm === "del-order") await adminCall("/api/admin/order/cancel", { id: Number(b.dataset.id) }, "Ордер удалён");
+  if (b.dataset.adm === "del-buy") {
+    const reason = document.querySelector('input[data-buy-reason="' + b.dataset.id + '"]').value.trim();
+    if (!reason) return toast("Укажите причину удаления заявки", true);
+    openSheet({
+      title: "Удалить заявку №" + b.dataset.id + "?",
+      lead: "Заявка будет отклонена, пользователь получит указанную причину. Если оплата уже могла быть отправлена, проверьте её вручную.",
+      rows: [["Причина", reason]],
+      ok: "Удалить заявку", no: "Назад", danger: true,
+      onOk: async () => {
+        await api("/api/admin/buy/cancel", { id: Number(b.dataset.id), reason });
+        toast("Заявка удалена");
+        await loadAdmin();
+        await refresh();
+      },
+    });
+  }
   if (b.dataset.adm === "assign") {
     const input = $(`[data-dep-user="${b.dataset.id}"]`);
     if (!/^\d+$/.test(input.value.trim())) return toast("Впишите номер пользователя", true);

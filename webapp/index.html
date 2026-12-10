@@ -213,6 +213,17 @@
     </section>
 
     <section class="block">
+      <h2>Настройки приложения</h2>
+      <p class="lead">Значения отсюда имеют приоритет над переменными Render. Оставьте поле пустым, чтобы использовать Render.</p>
+      <label class="field"><span class="field-label">Минимальная сумма покупки, ₽</span>
+        <input id="adm-min-buy" inputmode="decimal" placeholder="Например, 300"></label>
+      <label class="field"><span class="field-label">Username поддержки</span>
+        <input id="adm-support" placeholder="username без @" autocomplete="off" autocapitalize="off"></label>
+      <button class="btn secondary" id="adm-settings-go">Сохранить настройки</button>
+      <p class="fine" id="adm-settings-source"></p>
+    </section>
+
+    <section class="block">
       <h2>Новый ордер</h2>
       <p class="lead">Укажите сумму в рублях и курс. Сколько это GRAM, посчитаем сами.</p>
       <div class="inline-form two">
@@ -225,6 +236,12 @@
     <section class="block" id="adm-wait-block" hidden>
       <h2>Ждут ордер</h2>
       <ul class="rows" id="adm-wait"></ul>
+    </section>
+
+    <section class="block" id="adm-buys-block">
+      <h2>Заявки на покупку</h2>
+      <p class="lead">Администратор может закрыть любую активную заявку, указав причину.</p>
+      <ul class="rows" id="adm-buys"></ul>
     </section>
 
     <section class="block">

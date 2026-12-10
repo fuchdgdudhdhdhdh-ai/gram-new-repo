@@ -81,8 +81,8 @@ class BuyMixin(Base):
                 raise UserError('Выберите от 1 до 5 платежей') from None
             if payment_parts not in (1, 2, 3, 4, 5):
                 raise UserError('Выберите от 1 до 5 платежей')
-            if want < self.config.min_buy:
-                raise UserError(f"Минимальная сумма — {fmt_rub(self.config.min_buy)} ₽")
+            if want < self.min_buy():
+                raise UserError(f"Минимальная сумма — {fmt_rub(self.min_buy())} ₽")
             if want > self.config.max_buy:
                 raise UserError(f"Максимальная сумма — {fmt_rub(self.config.max_buy)} ₽")
             if self.active_buy(user_id):
@@ -262,16 +262,25 @@ class BuyMixin(Base):
                 tab="buy",
             )
 
-    def decline_offer(self, user_id: int, buy_id: int, order_id: int) -> None:
+    def decline_offer(self, user_id: int, buy_id: int, order_id: int,
+                      remove_buy: bool = False) -> None:
         with self.db.tx():
             row = self._need(buy_id, "offered", user_id=user_id)
             if row["order_id"] != order_id:
                 raise UserError("Этот ордер уже недоступен. Обновите экран")
             self._release_order(row, give_back=True)
-            self._move(buy_id, "waiting", order_id=None)
-            self.notify_admins(
-                f"Клиент отклонил ордер №{order_id} (заявка №{buy_id}). {self.label(user_id)}"
-            )
+            if remove_buy:
+                self._move(buy_id, "cancelled", order_id=None,
+                           reason="пользователь удалил заявку после отклонения ордера")
+                self.notify_user(user_id, f"Ордер №{order_id} отклонён, заявка №{buy_id} удалена.", tab="buy")
+                self.notify_admins(
+                    f"Клиент отклонил ордер №{order_id} и удалил заявку №{buy_id}. {self.label(user_id)}"
+                )
+            else:
+                self._move(buy_id, "waiting", order_id=None)
+                self.notify_admins(
+                    f"Клиент отклонил ордер №{order_id} (заявка №{buy_id}). {self.label(user_id)}"
+                )
             self.match()
 
     # ---------- оплата ----------
@@ -466,8 +475,8 @@ class BuyMixin(Base):
             self._release_order(row, give_back=row["status"] in BEFORE_REQUISITES)
             self._move(buy_id, "rejected", reason=reason)
             why = f"\nПричина: {esc(reason)}" if reason else ""
-            support = (f"\nЕсли вы уже перевели деньги, напишите @{self.config.support_username}."
-                       if self.config.support_username else
+            support = (f"\nЕсли вы уже перевели деньги, напишите @{self.support_username()}."
+                       if self.support_username() else
                        "\nЕсли вы уже перевели деньги, свяжитесь с оператором.")
             self.notify_user(
                 row["user_id"], f"Заявка №{buy_id} отклонена.{why}{support}", tab="buy"
