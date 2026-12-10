@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from ..money import fmt_gram, fmt_rub, parse_gram, payout_kop
-from ..ui import esc, kb_sell
+from ..ui import app_button, esc, kb_sell, keyboard
 from .base import UserError
 from .wallet import WalletMixin
 
@@ -105,16 +105,29 @@ class SellMixin(WalletMixin):
             raise UserError("Заявка уже закрыта")
         return self.db.one("SELECT * FROM sells WHERE id = ?", sell_id)
 
-    def sell_paid(self, admin_id: int, sell_id: int) -> None:
+    def sell_paid(self, admin_id: int, sell_id: int, attachment_type: str = "",
+                  file_id: str = "") -> None:
+        if attachment_type not in ("", "pdf", "photo"):
+            raise UserError("Неизвестный тип подтверждения перевода")
+        if bool(attachment_type) != bool(file_id):
+            raise UserError("Не удалось получить файл. Попробуйте ещё раз")
         with self.db.tx():
             s = self._close_sell(sell_id, admin_id, "paid")
-            self.notify_user(
-                s["user_id"],
+            message = (
                 f"✅ Отправили <b>{fmt_rub(s['payout'])} ₽</b> по заявке №{sell_id}.\n"
                 f"Банк: {esc(s['bank'])}, получатель: {esc(s['name'])}.\n"
-                "Проверьте поступление.",
-                tab="sell",
+                "Проверьте поступление."
             )
+            if attachment_type:
+                method = "sendDocument" if attachment_type == "pdf" else "sendPhoto"
+                field = "document" if attachment_type == "pdf" else "photo"
+                self.send(
+                    s["user_id"], message,
+                    keyboard(app_button(self.config.public_url, tab="sell")),
+                    method=method, **{field: file_id},
+                )
+            else:
+                self.notify_user(s["user_id"], message, tab="sell")
             self.notify_admins(
                 f"✅ Продажа №{sell_id} выплачена ({fmt_rub(s['payout'])} ₽). "
                 f"Отметил: {self.label(admin_id)}"
