@@ -79,6 +79,11 @@ class Bot:
                 self.reply(user_id, ADMIN_HELP)
             return
         try:
+            if self.s.is_admin(user_id):
+                pending = self._input(user_id)
+                if pending and pending["kind"] == "spaid_file" and ("document" in msg or "photo" in msg):
+                    await self._admin_payout_attachment(user_id, pending, msg)
+                    return
             if self.s.is_admin(user_id) and await self._admin_message(user_id, text, command, args):
                 return
             if "document" in msg:
@@ -144,6 +149,37 @@ class Bot:
             raise UserError("Это не настоящий PDF. Сохраните чек из банка заново")
         self.s.submit_receipt(user_id, doc["file_id"], doc.get("file_unique_id", ""))
 
+    async def _admin_payout_attachment(self, admin_id: int, pending, msg: dict) -> None:
+        sell_id = int(pending["ref_id"])
+        kind = pending["draft"]
+        if kind == "pdf":
+            doc = msg.get("document") or {}
+            name = (doc.get("file_name") or "").lower()
+            if doc.get("mime_type") != "application/pdf" and not name.endswith(".pdf"):
+                raise UserError("Пришлите именно PDF-файл или отмените действие командой /cancel")
+            if doc.get("file_size", 0) > MAX_FILE:
+                raise UserError("PDF больше 20 МБ. Пришлите файл меньшего размера")
+            try:
+                head = await self.tg.file_head(doc["file_id"])
+            except (TelegramError, KeyError):
+                raise UserError("Не получилось проверить PDF. Отправьте его ещё раз") from None
+            if b"%PDF-" not in head:
+                raise UserError("Файл не похож на PDF. Отправьте настоящий PDF-чек")
+            file_id = doc["file_id"]
+        elif kind == "photo":
+            photos = msg.get("photo") or []
+            if not photos:
+                raise UserError("Пришлите скриншот как фото или отмените действие командой /cancel")
+            photo = max(photos, key=lambda p: (p.get("width", 0) * p.get("height", 0)))
+            if photo.get("file_size", 0) > MAX_FILE:
+                raise UserError("Скриншот слишком большой. Пришлите изображение меньшего размера")
+            file_id = photo["file_id"]
+        else:
+            raise UserError("Шаг отправки файла устарел. Начните подтверждение заново")
+        self.s.sell_paid(admin_id, sell_id, kind, file_id)
+        self._clear_input(admin_id)
+        self.reply(admin_id, f"Выплата по заявке №{sell_id} подтверждена, вложение отправлено клиенту.")
+
     # ---------- сообщения админа ----------
 
     def _set_input(self, admin_id: int, kind: str, ref_id: int | None = None,
@@ -202,6 +238,9 @@ class Bot:
             pending = self._input(admin_id)
             if not pending or not text or command.startswith("/"):
                 return False
+            if pending["kind"] == "spaid_file":
+                expected = "PDF-документ" if pending["draft"] == "pdf" else "скриншот как фото"
+                raise UserError(f"Ожидаю {expected}. Для отмены отправьте /cancel")
             self._answer_input(admin_id, pending, text)
         return True
 
@@ -399,7 +438,28 @@ class Bot:
                 [btn("Назад", f"a:back:spaid:{ref}")]))
             return "Подтвердите"
         elif action == "spaid2":
+            await self._keyboard(query, keyboard(
+                [btn("Без вложения", f"a:spaidnone:{ref}")],
+                [btn("Прикрепить PDF", f"a:spaidpdf:{ref}")],
+                [btn("Прикрепить скриншот", f"a:spaidphoto:{ref}")],
+                [btn("Назад", f"a:back:spaid:{ref}")]))
+            return "Выберите вложение"
+        elif action == "spaidnone":
             self.s.sell_paid(admin_id, ref)
             await self._keyboard(query, None)
-            return "Готово"
+            return "Выплата подтверждена"
+        elif action in ("spaidpdf", "spaidphoto"):
+            row = self.s.db.one("SELECT status FROM sells WHERE id = ?", ref)
+            if not row or row["status"] != "pending":
+                raise UserError("Заявка уже закрыта")
+            kind = "pdf" if action == "spaidpdf" else "photo"
+            self._set_input(admin_id, "spaid_file", ref, kind)
+            await self._keyboard(query, None)
+            self.reply(
+                admin_id,
+                f"Пришлите {'PDF-файл' if kind == 'pdf' else 'скриншот именно как фото'} для заявки №{ref}. "
+                "Файл будет переслан клиенту вместе с подтверждением выплаты. "
+                "Для отмены отправьте /cancel.",
+            )
+            return "Ожидаю вложение"
         return ""
