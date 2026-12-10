@@ -131,7 +131,7 @@ class Bot:
         if text and not text.startswith("/"):
             topic = self.s.db.one("SELECT thread_id FROM support_topics WHERE user_id = ?", user_id)
             if topic and self.s.config.support_forum_chat_id:
-                message = "👤 <b>Ответ клиента из бота</b>\\n\\n" + esc(text[:4000])
+                message = "👤 <b>Ответ клиента из бота</b>\n\n" + esc(text[:4000])
                 await self.tg.call("sendMessage", {
                     "chat_id": self.s.config.support_forum_chat_id,
                     "message_thread_id": int(topic["thread_id"]),
