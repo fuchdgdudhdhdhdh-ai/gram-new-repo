@@ -441,3 +441,33 @@ def test_declining_offer_can_also_remove_buy_request(svc):
     assert svc.buy(buy_id)["status"] == "cancelled"
     assert svc.order(order_id)["status"] == "open"
     assert "удалил заявку" in svc.buy(buy_id)["reason"]
+
+
+@pytest.mark.parametrize(
+    ("attachment_type", "method", "field"),
+    [("pdf", "sendDocument", "document"), ("photo", "sendPhoto", "photo")],
+)
+def test_sell_paid_forwards_admin_attachment_to_user(svc, attachment_type, method, field):
+    user = new_user(svc, 77)
+    fund(svc, user, 10 * NANO)
+    sell_id = svc.create_sell(user, amount="10", key="attachment-test-key", **SELL)
+
+    svc.sell_paid(ADMIN, sell_id, attachment_type, "TELEGRAM_FILE_ID")
+
+    messages = outbox(svc, user, method)
+    assert len(messages) == 1
+    assert messages[0][field] == "TELEGRAM_FILE_ID"
+    assert "Отправили" in messages[0]["caption"]
+    assert svc.db.one("SELECT status FROM sells WHERE id = ?", sell_id)["status"] == "paid"
+
+
+def test_sell_paid_without_attachment_stays_text_message(svc):
+    user = new_user(svc, 78)
+    fund(svc, user, 10 * NANO)
+    sell_id = svc.create_sell(user, amount="10", key="no-attachment-key", **SELL)
+
+    svc.sell_paid(ADMIN, sell_id)
+
+    assert any("Отправили" in message for message in texts(svc, user))
+    assert not outbox(svc, user, "sendDocument")
+    assert not outbox(svc, user, "sendPhoto")
