@@ -71,6 +71,12 @@ class Bot:
 
         self.s.touch_user(user, args if command == "/start" else "")
 
+        replied = msg.get("reply_to_message") or {}
+        replied_text = replied.get("text") or replied.get("caption") or ""
+        if replied_text.startswith("💬 Поддержка:"):
+            await self._support_user_reply(user_id, text)
+            return
+
         if command == "/start":
             self.s.db.run("DELETE FROM admin_input WHERE admin_id = ?", user_id)
             self.reply(user_id, WELCOME.format(name=esc(user.get("first_name") or "друг")),
@@ -110,7 +116,30 @@ class Bot:
         user_id = int(topic["user_id"])
         self.s.db.run("INSERT INTO support_messages(user_id, sender, text, created_at) VALUES (?, 'admin', ?, ?)",
                       user_id, text, self.s.now())
-        self.reply(user_id, "💬 <b>Поддержка:</b>\n" + esc(text))
+        self.reply(user_id, "💬 <b>Поддержка:</b>\n" + esc(text),
+                   {"force_reply": True, "input_field_placeholder": "Ваш ответ поддержке"})
+
+    async def _support_user_reply(self, user_id: int, text: str) -> None:
+        if not text or text.startswith("/"):
+            self.reply(user_id, "Отправьте текстовый ответ на сообщение поддержки.")
+            return
+        if len(text) > 1000:
+            self.reply(user_id, "Ответ слишком длинный. Максимум — 1000 символов.")
+            return
+        topic = self.s.db.one("SELECT thread_id FROM support_topics WHERE user_id = ?", user_id)
+        if not topic or not self.s.config.support_forum_chat_id:
+            self.reply(user_id, "Не удалось найти ваше обращение. Напишите в разделе «Поддержка» приложения.")
+            return
+        await self.tg.call("sendMessage", {
+            "chat_id": self.s.config.support_forum_chat_id,
+            "message_thread_id": int(topic["thread_id"]),
+            "text": text,
+        })
+        self.s.db.run(
+            "INSERT INTO support_messages(user_id, sender, text, created_at) VALUES (?, 'user', ?, ?)",
+            user_id, text, self.s.now(),
+        )
+        self.reply(user_id, "Ваш ответ отправлен в поддержку. Ожидайте ответа здесь.")
 
     def _user_text(self, user_id: int, text: str) -> None:
         row = self.s.active_buy(user_id)
