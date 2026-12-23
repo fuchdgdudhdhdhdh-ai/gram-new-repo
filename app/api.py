@@ -68,10 +68,17 @@ def build_state(s: Service, user_id: int) -> dict:
     }
 
 
-def build_admin(s: Service) -> dict:
+def build_admin(s: Service, owner: bool = False) -> dict:
     db = s.db
+    orders = [dict(r) for r in db.all(
+        "SELECT id, amount, rate, status FROM orders "
+        "WHERE status IN ('open','offered','taken') ORDER BY id DESC LIMIT 30")]
+    if not owner:
+        return {"role": "admin", "orders": orders}
     rate = s.buy_rate()
     return {
+        "role": "owner",
+        "admins": s.admin_list(),
         "buy_rate": rate["rate"] if rate else None,
         "buy_rate_day": rate["day"] if rate else None,
         "today": s.today(),
@@ -85,9 +92,7 @@ def build_admin(s: Service) -> dict:
         "buys": [{"id": r["id"], "user": r["user_id"], "name": (s.user(r["user_id"]) or {"first_name": ""})["first_name"],
                   "want": r["want"], "status": r["status"], "order_id": r["order_id"]}
                  for r in db.all("SELECT * FROM buys WHERE status NOT IN ('done','cancelled','rejected') ORDER BY id DESC LIMIT 100")],
-        "orders": [dict(r) for r in db.all(
-            "SELECT id, amount, rate, status FROM orders "
-            "WHERE status IN ('open','offered','taken') ORDER BY id DESC LIMIT 30")],
+        "orders": orders,
         "waiting": [{"id": r["id"], "want": r["want"], "user": r["user_id"],
                      "name": (s.user(r["user_id"]) or {"first_name": ""})["first_name"]}
                     for r in db.all("SELECT * FROM buys WHERE status = 'waiting' ORDER BY id")],
@@ -108,7 +113,7 @@ def build_admin(s: Service) -> dict:
 def make_routes(s: Service, token: str, wake, telegram=None) -> list[Route]:
     """wake() будит отправку уведомлений после изменения данных."""
 
-    async def call(request: Request, fn, admin: bool = False):
+    async def call(request: Request, fn, admin: bool = False, owner: bool = False):
         if int(request.headers.get("content-length") or 0) > MAX_BODY:
             return JSONResponse({"error": "Слишком большой запрос"}, 413)
         try:
@@ -126,6 +131,8 @@ def make_routes(s: Service, token: str, wake, telegram=None) -> list[Route]:
             return JSONResponse({"error": "Некорректный запрос"}, 400)
         try:
             s.touch_user(user, auth["start_param"])
+            if owner and not s.is_owner(user_id):
+                return JSONResponse({"error": "Нет доступа"}, 403)
             if admin and not s.is_admin(user_id):
                 return JSONResponse({"error": "Нет доступа"}, 403)
             result = fn(user_id, body)
@@ -140,9 +147,9 @@ def make_routes(s: Service, token: str, wake, telegram=None) -> list[Route]:
         finally:
             wake()
 
-    def route(path: str, fn, admin: bool = False) -> Route:
+    def route(path: str, fn, admin: bool = False, owner: bool = False) -> Route:
         async def endpoint(request: Request):
-            return await call(request, fn, admin)
+            return await call(request, fn, admin, owner)
         return Route(path, endpoint, methods=["POST"])
 
     def num(body: dict, name: str) -> int:
@@ -213,7 +220,15 @@ def make_routes(s: Service, token: str, wake, telegram=None) -> list[Route]:
         s.adjust_balance(uid, num(body, "user"), body.get("amount"), body.get("note", ""))
 
     def admin_state(uid, body):
-        return build_admin(s)
+        return build_admin(s, s.is_owner(uid))
+
+    def admin_add(uid, body):
+        s.add_admin(uid, body.get("user"))
+        return build_admin(s, True)
+
+    def admin_remove(uid, body):
+        s.remove_admin(uid, body.get("user"))
+        return build_admin(s, True)
 
     def admin_cancel_buy(uid, body):
         reason = str(body.get("reason") or "").strip()
@@ -269,20 +284,22 @@ def make_routes(s: Service, token: str, wake, telegram=None) -> list[Route]:
         route("/api/buy/decline", lambda u, b: s.decline_offer(u, num(b, "id"), num(b, "order"), bool(b.get("remove_buy", False)))),
         route("/api/buy/paid", lambda u, b: s.mark_paid(u, num(b, "id"))),
         route("/api/buy/address", lambda u, b: s.set_address(u, num(b, "id"), b.get("address"))),
-        route("/api/admin/state", admin_state, True),
+        route("/api/admin/state", admin_state, admin=True),
+        route("/api/admin/admins/add", admin_add, owner=True),
+        route("/api/admin/admins/remove", admin_remove, owner=True),
         route("/api/admin/address",
-              lambda u, b: {"address": s.set_deposit_address(u, b.get("address"))}, True),
-        route("/api/admin/settings", admin_settings, True),
-        route("/api/admin/operators", admin_operators, True),
-        route("/api/admin/buy/cancel", admin_cancel_buy, True),
-        route("/api/admin/clear", clear_database, True),
-        route("/api/admin/rate", lambda u, b: s.set_buy_rate(u, b.get("rate")), True),
-        route("/api/admin/sellrate", lambda u, b: s.set_sell_rate(u, b.get("rate")), True),
-        route("/api/admin/order", lambda u, b: s.add_order(u, b.get("amount"), b.get("rate")), True),
-        route("/api/admin/order/cancel", lambda u, b: s.cancel_order(u, num(b, "id")), True),
+              lambda u, b: {"address": s.set_deposit_address(u, b.get("address"))}, owner=True),
+        route("/api/admin/settings", admin_settings, owner=True),
+        route("/api/admin/operators", admin_operators, owner=True),
+        route("/api/admin/buy/cancel", admin_cancel_buy, owner=True),
+        route("/api/admin/clear", clear_database, owner=True),
+        route("/api/admin/rate", lambda u, b: s.set_buy_rate(u, b.get("rate")), owner=True),
+        route("/api/admin/sellrate", lambda u, b: s.set_sell_rate(u, b.get("rate")), owner=True),
+        route("/api/admin/order", lambda u, b: s.add_order(u, b.get("amount"), b.get("rate")), admin=True),
+        route("/api/admin/order/cancel", lambda u, b: s.cancel_order(u, num(b, "id")), owner=True),
         route("/api/admin/order/offer",
-              lambda u, b: s.offer_manually(u, num(b, "order"), num(b, "buy")), True),
+              lambda u, b: s.offer_manually(u, num(b, "order"), num(b, "buy")), admin=True),
         route("/api/admin/deposit/assign",
-              lambda u, b: s.assign_deposit(u, num(b, "id"), num(b, "user")), True),
-        route("/api/admin/balance", adjust, True),
+              lambda u, b: s.assign_deposit(u, num(b, "id"), num(b, "user")), owner=True),
+        route("/api/admin/balance", adjust, admin=True),
     ]
