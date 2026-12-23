@@ -187,9 +187,19 @@
 
   <!-- Админ -->
   <section id="view-admin" class="view" hidden>
-    <p class="stat" id="adm-stats"></p>
+    <p class="stat" id="adm-stats" data-owner-only></p>
 
-    <section class="block">
+    <section class="block" data-owner-only>
+      <h2>Администраторы</h2>
+      <p class="lead">Добавляйте операторов по числовому Telegram ID. Они смогут создавать и предлагать ордера, а также менять балансы.</p>
+      <div class="inline-form">
+        <input id="adm-admin-id" inputmode="numeric" placeholder="Telegram ID" autocomplete="off">
+        <button class="btn small primary" id="adm-admin-add">Добавить</button>
+      </div>
+      <ul class="rows" id="adm-admins"></ul>
+    </section>
+
+    <section class="block" data-owner-only>
       <h2>Курс покупки</h2>
       <p class="lead" id="adm-rate-note"></p>
       <div class="inline-form">
@@ -203,7 +213,7 @@
       </div>
     </section>
 
-    <section class="block">
+    <section class="block" data-owner-only>
       <h2>Адрес для пополнения</h2>
       <p class="lead">Сейчас клиенты переводят GRAM сюда:</p>
       <p class="lead mono" id="adm-address-now"></p>
@@ -212,13 +222,13 @@
       <button class="btn secondary" id="adm-address-go">Сохранить адрес</button>
     </section>
 
-    <section class="block">
+    <section class="block" data-owner-only>
       <h2>Режим работы</h2>
       <p class="lead" id="adm-operators-state"></p>
       <button class="btn danger" id="adm-operators-toggle">Закрыть бота (операторы спят)</button>
     </section>
 
-    <section class="block">
+    <section class="block" data-owner-only>
       <h2>Настройки приложения</h2>
       <p class="lead">Значения отсюда имеют приоритет над переменными Render. Оставьте поле пустым, чтобы использовать Render.</p>
       <label class="field"><span class="field-label">Минимальная сумма покупки, ₽</span>
@@ -239,12 +249,12 @@
       <button class="btn primary" id="adm-order-go">Добавить ордер</button>
     </section>
 
-    <section class="block" id="adm-wait-block" hidden>
+    <section class="block" id="adm-wait-block" data-owner-only hidden>
       <h2>Ждут ордер</h2>
       <ul class="rows" id="adm-wait"></ul>
     </section>
 
-    <section class="block" id="adm-buys-block">
+    <section class="block" id="adm-buys-block" data-owner-only>
       <h2>Заявки на покупку</h2>
       <p class="lead">Администратор может закрыть любую активную заявку, указав причину.</p>
       <ul class="rows" id="adm-buys"></ul>
@@ -255,7 +265,7 @@
       <ul class="rows" id="adm-orders"></ul>
     </section>
 
-    <section class="block" id="adm-dep-block" hidden>
+    <section class="block" id="adm-dep-block" data-owner-only hidden>
       <h2>Переводы без получателя</h2>
       <p class="lead">Комментарий был пустой или неверный. Впишите номер пользователя, чтобы зачислить.</p>
       <ul class="rows" id="adm-deps"></ul>
@@ -271,7 +281,7 @@
       <button class="btn secondary" id="adm-bal-go">Изменить баланс</button>
     </section>
 
-    <section class="block">
+    <section class="block" data-owner-only>
       <h2>Очистка базы данных</h2>
       <p class="lead">Удалить историю заявок, переводы, настройки и прочие данные. Балансы пользователей и активные ордера останутся.</p>
       <button class="btn danger" id="adm-clear-db">Очистить базу данных</button>
