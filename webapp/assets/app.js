@@ -637,9 +637,86 @@ function setList(el, html) {
 
 async function loadAdmin() {
   try { A = await api("/api/admin/state"); } catch (e) { return; }
-  const st = A.stats;
-  $("#adm-operators-state").textContent = A.operators_sleep ? "Сейчас закрыт: операторы спят." : "Сейчас открыт: операторы работают.";
-  $("#adm-operators-toggle").textContent = A.operators_sleep ? "Открыть бота" : "Закрыть бота (операторы спят)";
+  const owner = A.role === "owner";
+  $$("[data-owner-only]").forEach((el) => { el.hidden = !owner; });
+  if (owner) {
+    const st = A.stats;
+    $("#adm-operators-state").textContent = A.operators_sleep ? "Сейчас закрыт: операторы спят." : "Сейчас открыт: операторы работают.";
+    $("#adm-admin-add").addEventListener("click", async () => {
+  const user = $("#adm-admin-id").value.trim();
+  if (!/^\\d{1,15}$/.test(user) || Number(user) <= 0) return toast("Введите числовой Telegram ID", true);
+  if (await adminCall("/api/admin/admins/add", { user: Number(user) }, "Администратор добавлен")) {
+    $("#adm-admin-id").value = "";
+  }
+});
+$("#adm-admins").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-admin-remove]");
+  if (!b) return;
+  const user = Number(b.dataset.adminRemove);
+  openSheet({
+    title: "Удалить администратора?",
+    rows: [["Telegram ID", String(user)]],
+    ok: "Удалить", no: "Назад", danger: true,
+    onOk: async () => {
+      await api("/api/admin/admins/remove", { user });
+      toast("Администратор удалён");
+      await loadAdmin();
+    },
+  });
+});
+
+$("#adm-operators-toggle").textContent = A.operators_sleep ? "Открыть бота" : "Закрыть бота (операторы спят)";
+    $("#adm-stats").textContent =
+      `Пользователей: ${st.users}. На балансах ${fmtGram(st.held)} GRAM. Выплат в очереди: ${st.sells_pending}. Покупок в работе: ${st.buys_active}.`;
+    $("#adm-rate-note").textContent = A.buy_rate == null ? "Курс ещё ни разу не вводили, покупка закрыта."
+      : A.buy_rate_day === A.today ? `Сегодня действует ${fmtRub(A.buy_rate)} ₽.`
+      : `Сегодня курс ещё не введён, действует прошлый: ${fmtRub(A.buy_rate)} ₽.`;
+    $("#adm-sell-now").textContent = fmtRub(S.sell_rate);
+    $("#adm-address-now").textContent = A.deposit_address;
+    $("#adm-address-source").textContent = A.deposit_address_saved
+      ? "Сохранён здесь, в админке. Переменная DEPOSIT_ADDRESS на Render не используется."
+      : "Взят из переменной DEPOSIT_ADDRESS на Render.";
+    if (document.activeElement.id !== "adm-min-buy")
+      $("#adm-min-buy").value = A.min_buy_saved ? plainRub(A.min_buy) : "";
+    if (document.activeElement.id !== "adm-support")
+      $("#adm-support").value = A.support_username_saved ? A.support_username : "";
+    $("#adm-settings-source").textContent =
+      "Минимум: " + (A.min_buy_saved ? "значение из админки" : "Render") +
+      "; поддержка: " + (A.support_username_saved ? "значение из админки" : "Render") + ".";
+    if (!$("#adm-order-rate").value && A.buy_rate != null && document.activeElement.id !== "adm-order-rate")
+      $("#adm-order-rate").value = plainRub(A.buy_rate);
+    setList($("#adm-admins"), A.admins.map((a) =>
+      `<li><div class="row-main"><div class="row-title">${a.id}</div><div class="row-sub">${a.role === "owner" ? "Владелец" : "Администратор"}</div></div>` +
+      (a.role === "admin" ? `<button class="btn danger mini" data-admin-remove="${a.id}">Удалить</button>` : "") + "</li>").join(""));
+    $("#adm-wait-block").hidden = A.waiting.length === 0;
+    setList($("#adm-buys"), A.buys.length ? A.buys.map((b) => {
+      const status = STATUS_BUY[b.status] || [b.status, ""];
+      return '<li class="col"><div class="row-main">' +
+        '<div class="row-title">Заявка №' + b.id + ': ' + esc(b.name || "без имени") + ' (ID ' + b.user + ')</div>' +
+        '<div class="row-sub">' + fmtRub(b.want) + ' ₽ · ' + status[0] + (b.order_id ? ' · ордер №' + b.order_id : '') + '</div>' +
+        '</div><div class="row-form"><input data-buy-reason="' + b.id + '" maxlength="300" placeholder="Причина закрытия" autocomplete="off">' +
+        '<button class="btn danger mini" data-adm="del-buy" data-id="' + b.id + '">Удалить заявку</button></div></li>';
+    }).join("") : '<li><div class="row-sub">Активных заявок нет</div></li>');
+    setList($("#adm-wait"), A.waiting.map((w) =>
+      `<li><div class="row-main"><div class="row-title">Заявка №${w.id}, ${esc(w.name || "без имени")}</div>
+       <div class="row-sub">хочет купить на ${fmtRub(w.want)} ₽</div></div></li>`).join(""));
+    $("#adm-dep-block").hidden = A.unassigned.length === 0;
+    setList($("#adm-deps"), A.unassigned.map((d) =>
+      `<li class="col"><div class="row-title">${fmtGram(d.amount, 9)} GRAM</div>
+       <div class="row-sub">Комментарий: ${esc(d.comment) || "пусто"}. Отправитель: ${esc(d.source.slice(0, 6))}…${esc(d.source.slice(-4))}. ${fmtDate(d.at)}</div>
+       <div class="row-form"><input inputmode="numeric" placeholder="Номер пользователя" data-dep-user="${d.id}">
+       <button class="btn primary mini" data-adm="assign" data-id="${d.id}">Зачислить</button></div></li>`).join(""));
+  }
+  setList($("#adm-orders"), A.orders.length ? A.orders.map((o) => {
+    const [label, cls] = ORDER_STATUS[o.status] || [o.status, ""];
+    const g = fmtGram(gramFor(BigInt(o.amount), o.rate));
+    return `<li><div class="row-main"><div class="row-title">№${o.id}: ${fmtRub(o.amount)} ₽ по ${fmtRub(o.rate)} ₽</div>
+      <div class="row-sub">${g} GRAM <span class="tag ${cls}">${label}</span></div></div>` +
+      (owner ? `<button class="btn secondary mini" data-adm="del-order" data-id="${o.id}">Отменить</button>` : "") + "</li>";
+  }).join("") : `<li><div class="row-sub">Ордеров пока нет</div></li>`);
+}
+
+$("#adm-operators-toggle").textContent = A.operators_sleep ? "Открыть бота" : "Закрыть бота (операторы спят)";
   $("#adm-stats").textContent =
     `Пользователей: ${st.users}. На балансах ${fmtGram(st.held)} GRAM. Выплат в очереди: ${st.sells_pending}. Покупок в работе: ${st.buys_active}.`;
   $("#adm-rate-note").textContent = A.buy_rate == null ? "Курс ещё ни разу не вводили, покупка закрыта."
