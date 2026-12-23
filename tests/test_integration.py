@@ -359,3 +359,35 @@ def test_admin_can_close_user_buy_with_reason(client):
     assert closed.status_code == 200
     assert client.svc.buy(bid)["status"] == "rejected"
     assert "Нарушение правил" in client.svc.buy(bid)["reason"]
+
+
+def test_limited_admin_can_only_create_orders_and_adjust_balances(client):
+    delegated_id = 777001
+    target_id = 777002
+    added = post(client, "/api/admin/admins/add", user=ADMIN, body={"user": delegated_id})
+    assert added.status_code == 200
+    assert client.svc.is_admin(delegated_id)
+    assert not client.svc.is_owner(delegated_id)
+
+    state = post(client, "/api/admin/state", user=delegated_id)
+    assert state.status_code == 200
+    assert state.json()["role"] == "admin"
+    assert set(state.json()) == {"role", "orders"}
+
+    # Explicitly permitted actions.
+    assert post(client, "/api/admin/order", user=delegated_id,
+                body={"amount": "5000", "rate": "95"}).status_code == 200
+    post(client, "/api/state", user=target_id)
+    assert post(client, "/api/admin/balance", user=delegated_id,
+                body={"user": target_id, "amount": "1", "note": "test"}).status_code == 200
+
+    # Owner-only settings and management remain forbidden.
+    assert post(client, "/api/admin/rate", user=delegated_id, body={"rate": "96"}).status_code == 403
+    assert post(client, "/api/admin/settings", user=delegated_id, body={}).status_code == 403
+    assert post(client, "/api/admin/admins/add", user=delegated_id,
+                body={"user": 777003}).status_code == 403
+    assert post(client, "/api/admin/clear", user=delegated_id).status_code == 403
+
+    removed = post(client, "/api/admin/admins/remove", user=ADMIN, body={"user": delegated_id})
+    assert removed.status_code == 200
+    assert not client.svc.is_admin(delegated_id)
