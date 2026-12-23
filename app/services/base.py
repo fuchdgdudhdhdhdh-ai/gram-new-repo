@@ -61,9 +61,48 @@ class Base:
     def notify_admins(self, text: str, markup: dict | None = None, **extra) -> None:
         for admin_id in self.config.admin_ids:
             self.send(admin_id, text, markup, **extra)
+        for row in self.db.all("SELECT id FROM admins"):
+            self.send(int(row["id"]), text, markup, **extra)
+
+    def is_owner(self, user_id: int) -> bool:
+        return int(user_id) in self.config.admin_ids
 
     def is_admin(self, user_id: int) -> bool:
-        return user_id in self.config.admin_ids
+        return self.is_owner(user_id) or bool(
+            self.db.one("SELECT 1 FROM admins WHERE id = ?", int(user_id))
+        )
+
+    def admin_list(self) -> list[dict]:
+        owners = [{"id": int(uid), "role": "owner"} for uid in self.config.admin_ids]
+        admins = [{"id": int(row["id"]), "role": "admin"}
+                  for row in self.db.all("SELECT id FROM admins ORDER BY id")]
+        return owners + admins
+
+    def add_admin(self, owner_id: int, raw_id) -> int:
+        try:
+            admin_id = int(str(raw_id).strip())
+        except (TypeError, ValueError):
+            raise UserError("Введите числовой Telegram ID") from None
+        if admin_id <= 0 or len(str(admin_id)) > 15:
+            raise UserError("Telegram ID должен содержать от 1 до 15 цифр")
+        if self.is_owner(admin_id):
+            raise UserError("Этот пользователь уже является владельцем")
+        with self.db.tx():
+            self.db.run(
+                "INSERT INTO admins(id, created_by, created_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(id) DO NOTHING", admin_id, owner_id, self.now(),
+            )
+        return admin_id
+
+    def remove_admin(self, owner_id: int, raw_id) -> int:
+        try:
+            admin_id = int(str(raw_id).strip())
+        except (TypeError, ValueError):
+            raise UserError("Выберите администратора из списка") from None
+        if self.is_owner(admin_id):
+            raise UserError("Нельзя удалить владельца")
+        self.db.run("DELETE FROM admins WHERE id = ?", admin_id)
+        return admin_id
 
     # ---------- пользователи ----------
 
