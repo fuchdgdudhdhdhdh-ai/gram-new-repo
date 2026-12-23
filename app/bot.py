@@ -75,16 +75,16 @@ class Bot:
             self.s.db.run("DELETE FROM admin_input WHERE admin_id = ?", user_id)
             self.reply(user_id, WELCOME.format(name=esc(user.get("first_name") or "друг")),
                        keyboard(app_button(self.url)))
-            if self.s.is_admin(user_id):
+            if self.s.is_owner(user_id):
                 self.reply(user_id, ADMIN_HELP)
             return
         try:
-            if self.s.is_admin(user_id):
+            if self.s.is_owner(user_id):
                 pending = self._input(user_id)
                 if pending and pending["kind"] == "spaid_file" and ("document" in msg or "photo" in msg):
                     await self._admin_payout_attachment(user_id, pending, msg)
                     return
-            if self.s.is_admin(user_id) and await self._admin_message(user_id, text, command, args):
+            if self.s.is_owner(user_id) and await self._admin_message(user_id, text, command, args):
                 return
             if "document" in msg:
                 await self._document(user_id, msg["document"])
@@ -98,7 +98,7 @@ class Bot:
 
     async def _support_admin_reply(self, msg: dict) -> None:
         admin = msg.get("from") or {}
-        if not self.s.is_admin(int(admin.get("id") or 0)):
+        if not self.s.is_owner(int(admin.get("id") or 0)):
             return
         thread_id = int(msg["message_thread_id"])
         topic = self.s.db.one("SELECT user_id FROM support_topics WHERE thread_id = ?", thread_id)
@@ -366,7 +366,7 @@ class Bot:
         try:
             if parts[0] == "u" and len(parts) == 3:
                 note = await self._user_button(query, user_id, parts[1], int(parts[2]))
-            elif parts[0] == "a" and self.s.is_admin(user_id):
+            elif parts[0] == "a" and self.s.is_owner(user_id):
                 note = await self._admin_button(query, user_id, parts[1:])
             else:
                 note = "Недоступно"
