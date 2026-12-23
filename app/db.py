@@ -31,6 +31,12 @@ CREATE INDEX IF NOT EXISTS users_referrer ON users(referrer_id);
 
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
+CREATE TABLE IF NOT EXISTS admins (
+    id INTEGER PRIMARY KEY,
+    created_by INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS support_topics (
     user_id INTEGER PRIMARY KEY,
     thread_id INTEGER NOT NULL UNIQUE,
@@ -155,7 +161,7 @@ CREATE TABLE IF NOT EXISTS outbox (
 CREATE INDEX IF NOT EXISTS outbox_due ON outbox(status, id);
 """
 
-TABLES = ("users", "settings", "rates", "deposits", "ledger", "sells", "orders",
+TABLES = ("users", "settings", "admins", "rates", "deposits", "ledger", "sells", "orders",
           "buys", "declined", "admin_input", "outbox", "support_topics", "support_messages")
 
 
@@ -177,7 +183,7 @@ class _Common:
         """Удалить операционные данные, сохранив балансы и действующие ордера."""
         with self.tx():
             for table in TABLES:
-                if table not in ("users", "orders", "settings"):
+                if table not in ("users", "orders", "settings", "admins"):
                     self.run(f"DELETE FROM {table}")
             # Адрес и административные настройки сохраняются при очистке данных.
             self.run("DELETE FROM settings WHERE key NOT IN ('deposit_address', 'min_buy', 'support_username', 'operators_sleep')")
