@@ -644,10 +644,10 @@ async function loadAdmin() {
     $("#adm-operators-state").textContent = A.operators_sleep ? "Сейчас закрыт: операторы спят." : "Сейчас открыт: операторы работают.";
     $("#adm-operators-toggle").textContent = A.operators_sleep ? "Открыть бота" : "Закрыть бота (операторы спят)";
     $("#adm-stats").textContent =
-      \`Пользователей: \${st.users}. На балансах \${fmtGram(st.held)} GRAM. Выплат в очереди: \${st.sells_pending}. Покупок в работе: \${st.buys_active}.\`;
+      `Пользователей: ${st.users}. На балансах ${fmtGram(st.held)} GRAM. Выплат в очереди: ${st.sells_pending}. Покупок в работе: ${st.buys_active}.`;
     $("#adm-rate-note").textContent = A.buy_rate == null ? "Курс ещё ни разу не вводили, покупка закрыта."
-      : A.buy_rate_day === A.today ? \`Сегодня действует \${fmtRub(A.buy_rate)} ₽.\`
-      : \`Сегодня курс ещё не введён, действует прошлый: \${fmtRub(A.buy_rate)} ₽.\`;
+      : A.buy_rate_day === A.today ? `Сегодня действует ${fmtRub(A.buy_rate)} ₽.`
+      : `Сегодня курс ещё не введён, действует прошлый: ${fmtRub(A.buy_rate)} ₽.`;
     $("#adm-sell-now").textContent = fmtRub(S.sell_rate);
     $("#adm-address-now").textContent = A.deposit_address;
     $("#adm-address-source").textContent = A.deposit_address_saved
@@ -663,8 +663,8 @@ async function loadAdmin() {
     if (!$("#adm-order-rate").value && A.buy_rate != null && document.activeElement.id !== "adm-order-rate")
       $("#adm-order-rate").value = plainRub(A.buy_rate);
     setList($("#adm-admins"), A.admins.map((a) =>
-      \`<li><div class="row-main"><div class="row-title">\${a.id}</div><div class="row-sub">\${a.role === "owner" ? "Владелец" : "Администратор"}</div></div>\` +
-      (a.role === "admin" ? \`<button class="btn danger mini" data-admin-remove="\${a.id}">Удалить</button>\` : "") + "</li>").join(""));
+      `<li><div class="row-main"><div class="row-title">${a.id}</div><div class="row-sub">${a.role === "owner" ? "Владелец" : "Администратор"}</div></div>` +
+      (a.role === "admin" ? `<button class="btn danger mini" data-admin-remove="${a.id}">Удалить</button>` : "") + "</li>").join(""));
     $("#adm-wait-block").hidden = A.waiting.length === 0;
     setList($("#adm-buys"), A.buys.length ? A.buys.map((b) => {
       const status = STATUS_BUY[b.status] || [b.status, ""];
@@ -675,22 +675,22 @@ async function loadAdmin() {
         '<button class="btn danger mini" data-adm="del-buy" data-id="' + b.id + '">Удалить заявку</button></div></li>';
     }).join("") : '<li><div class="row-sub">Активных заявок нет</div></li>');
     setList($("#adm-wait"), A.waiting.map((w) =>
-      \`<li><div class="row-main"><div class="row-title">Заявка №\${w.id}, \${esc(w.name || "без имени")}</div>
-       <div class="row-sub">хочет купить на \${fmtRub(w.want)} ₽</div></div></li>\`).join(""));
+      `<li><div class="row-main"><div class="row-title">Заявка №${w.id}, ${esc(w.name || "без имени")}</div>
+       <div class="row-sub">хочет купить на ${fmtRub(w.want)} ₽</div></div></li>`).join(""));
     $("#adm-dep-block").hidden = A.unassigned.length === 0;
     setList($("#adm-deps"), A.unassigned.map((d) =>
-      \`<li class="col"><div class="row-title">\${fmtGram(d.amount, 9)} GRAM</div>
-       <div class="row-sub">Комментарий: \${esc(d.comment) || "пусто"}. Отправитель: \${esc(d.source.slice(0, 6))}…\${esc(d.source.slice(-4))}. \${fmtDate(d.at)}</div>
-       <div class="row-form"><input inputmode="numeric" placeholder="Номер пользователя" data-dep-user="\${d.id}">
-       <button class="btn primary mini" data-adm="assign" data-id="\${d.id}">Зачислить</button></div></li>\`).join(""));
+      `<li class="col"><div class="row-title">${fmtGram(d.amount, 9)} GRAM</div>
+       <div class="row-sub">Комментарий: ${esc(d.comment) || "пусто"}. Отправитель: ${esc(d.source.slice(0, 6))}…${esc(d.source.slice(-4))}. ${fmtDate(d.at)}</div>
+       <div class="row-form"><input inputmode="numeric" placeholder="Номер пользователя" data-dep-user="${d.id}">
+       <button class="btn primary mini" data-adm="assign" data-id="${d.id}">Зачислить</button></div></li>`).join(""));
   }
   setList($("#adm-orders"), A.orders.length ? A.orders.map((o) => {
     const [label, cls] = ORDER_STATUS[o.status] || [o.status, ""];
     const g = fmtGram(gramFor(BigInt(o.amount), o.rate));
-    return \`<li><div class="row-main"><div class="row-title">№\${o.id}: \${fmtRub(o.amount)} ₽ по \${fmtRub(o.rate)} ₽</div>
-      <div class="row-sub">\${g} GRAM <span class="tag \${cls}">\${label}</span></div></div>\` +
-      (owner ? \`<button class="btn secondary mini" data-adm="del-order" data-id="\${o.id}">Отменить</button>\` : "") + "</li>";
-  }).join("") : \`<li><div class="row-sub">Ордеров пока нет</div></li>\`);
+    return `<li><div class="row-main"><div class="row-title">№${o.id}: ${fmtRub(o.amount)} ₽ по ${fmtRub(o.rate)} ₽</div>
+      <div class="row-sub">${g} GRAM <span class="tag ${cls}">${label}</span></div></div>` +
+      (owner ? `<button class="btn secondary mini" data-adm="del-order" data-id="${o.id}">Отменить</button>` : "") + "</li>";
+  }).join("") : `<li><div class="row-sub">Ордеров пока нет</div></li>`);
 }
 
 $("#adm-operators-toggle").addEventListener("click", () => {
